@@ -15,6 +15,8 @@ export default async function AdminDashboard() {
   const s = await getDashboardStats();
 
   const cards = [
+    // Tasdiqlash kutayotganlar — birinchi o'rinda, bo'lsa ko'zga tashlanadi
+    { label: t.admin.statPending, value: formatNumber(s.pendingUsers), href: "/admin/users?pending=1", warn: s.pendingUsers > 0 },
     { label: t.admin.statProducts, value: formatNumber(s.products), href: "/admin/products" },
     { label: t.admin.statNoPrice, value: formatNumber(s.noPrice), href: "/admin/products?noPrice=1", warn: s.noPrice > 0 },
     { label: t.admin.statCategories, value: formatNumber(s.categories), href: "/admin/categories" },
@@ -25,7 +27,7 @@ export default async function AdminDashboard() {
 
   return (
     <main className="grid gap-6">
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         {cards.map((c) => (
           <Link
             key={c.label}

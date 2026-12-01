@@ -2,13 +2,13 @@
 
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { Ban, ShieldCheck, ShieldOff, UserCheck } from "lucide-react";
-import { setUserActive, setUserRole } from "@/actions/users";
+import { Ban, Check, ShieldCheck, ShieldOff, UserCheck, X } from "lucide-react";
+import { rejectPendingUser, setUserActive, setUserRole } from "@/actions/users";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
 
 type Props = {
-  user: { id: string; role: "USER" | "ADMIN"; isActive: boolean };
+  user: { id: string; role: "USER" | "ADMIN"; isActive: boolean; status: "active" | "blocked" | "pending"; calculations: number };
   isSelf: boolean;
   t: Pick<Dictionary, "admin" | "errors">;
 };
@@ -17,31 +17,66 @@ export function UserActions({ user, isSelf, t }: Props) {
   const [pending, start] = useTransition();
   if (isSelf) return <span className="text-xs text-muted-foreground">({t.admin.you})</span>;
 
-  function toggleRole() {
-    if (!window.confirm(t.admin.roleConfirm)) return;
+  const run = (fn: () => Promise<{ ok?: boolean; error?: keyof Dictionary["errors"] }>, success: string) =>
     start(async () => {
-      const res = await setUserRole({ id: user.id, role: user.role === "ADMIN" ? "USER" : "ADMIN" });
-      if (res.ok) toast.success(t.admin.saved);
+      const res = await fn();
+      if (res.ok) toast.success(success);
       else toast.error(t.errors[res.error ?? "generic"]);
     });
-  }
 
-  function toggleActive() {
-    if (user.isActive && !window.confirm(t.admin.blockConfirm)) return;
-    start(async () => {
-      const res = await setUserActive({ id: user.id, isActive: !user.isActive });
-      if (res.ok) toast.success(t.admin.saved);
-      else toast.error(t.errors[res.error ?? "generic"]);
-    });
+  // Tasdiqlash kutayotgan ariza: faqat "Tasdiqlash" yoki "Rad etish"
+  if (user.status === "pending") {
+    return (
+      <div className="flex flex-wrap justify-end gap-1">
+        <Button
+          size="sm"
+          className="metal-button"
+          disabled={pending}
+          onClick={() => run(() => setUserActive({ id: user.id, isActive: true }), t.admin.approved)}
+        >
+          <Check />
+          {t.admin.approve}
+        </Button>
+        {user.calculations === 0 && (
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              if (window.confirm(t.admin.rejectConfirm)) run(() => rejectPendingUser({ id: user.id }), t.admin.rejected);
+            }}
+          >
+            <X />
+            {t.admin.reject}
+          </Button>
+        )}
+      </div>
+    );
   }
 
   return (
     <div className="flex flex-wrap justify-end gap-1">
-      <Button variant="outline" size="sm" onClick={toggleRole} disabled={pending}>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        onClick={() => {
+          if (window.confirm(t.admin.roleConfirm))
+            run(() => setUserRole({ id: user.id, role: user.role === "ADMIN" ? "USER" : "ADMIN" }), t.admin.saved);
+        }}
+      >
         {user.role === "ADMIN" ? <ShieldOff /> : <ShieldCheck />}
         {user.role === "ADMIN" ? t.admin.makeUser : t.admin.makeAdmin}
       </Button>
-      <Button variant={user.isActive ? "destructive" : "outline"} size="sm" onClick={toggleActive} disabled={pending}>
+      <Button
+        variant={user.isActive ? "destructive" : "outline"}
+        size="sm"
+        disabled={pending}
+        onClick={() => {
+          if (user.isActive && !window.confirm(t.admin.blockConfirm)) return;
+          run(() => setUserActive({ id: user.id, isActive: !user.isActive }), t.admin.saved);
+        }}
+      >
         {user.isActive ? <Ban /> : <UserCheck />}
         {user.isActive ? t.admin.block : t.admin.unblock}
       </Button>

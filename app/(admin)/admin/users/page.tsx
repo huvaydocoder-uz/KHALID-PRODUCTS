@@ -16,9 +16,10 @@ export const metadata: Metadata = { title: "Foydalanuvchilar / Пользова�
 
 export default async function AdminUsersPage({ searchParams }: PageProps<"/admin/users">) {
   const [me, { t }, sp] = await Promise.all([requireAdmin("/admin/users"), getDictionary(), searchParams]);
-  const f = adminListSchema.parse({ q: sp.q, page: sp.page });
+  const f = adminListSchema.parse({ q: sp.q, page: sp.page, pending: sp.pending });
   const page = f.page ?? 1;
-  const { rows, total, pages } = await getAdminUsers({ q: f.q, page });
+  const onlyPending = f.pending === "1";
+  const { rows, total, pages } = await getAdminUsers({ q: f.q, page, pending: onlyPending });
 
   return (
     <main className="grid gap-4">
@@ -26,7 +27,23 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
         {t.admin.users} <span className="text-base font-normal text-muted-foreground">· {total}</span>
       </h2>
 
+      <nav className="flex flex-wrap gap-2" aria-label={t.admin.colStatus}>
+        {[
+          { href: "/admin/users", label: t.admin.allUsers, active: !onlyPending },
+          { href: "/admin/users?pending=1", label: t.admin.onlyPending, active: onlyPending },
+        ].map((c) => (
+          <Link
+            key={c.href}
+            href={c.href}
+            className={cn("inline-flex h-9 items-center rounded-full border px-4 text-sm", c.active ? "metal-button" : "bg-card hover:bg-muted")}
+          >
+            {c.label}
+          </Link>
+        ))}
+      </nav>
+
       <form className="flex flex-wrap gap-2" role="search">
+        {onlyPending && <input type="hidden" name="pending" value="1" />}
         <div className="relative min-w-0 flex-1 basis-60">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input name="q" defaultValue={f.q} placeholder={t.admin.searchUsers} className="h-10 bg-card pl-9" aria-label={t.admin.searchUsers} />
@@ -58,7 +75,14 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
             </thead>
             <tbody>
               {rows.map((u) => (
-                <tr key={u.id} className={cn("border-t align-middle [&>td]:px-3 [&>td]:py-2.5", !u.isActive && "bg-destructive/5")}>
+                <tr
+                  key={u.id}
+                  className={cn(
+                    "border-t align-middle [&>td]:px-3 [&>td]:py-2.5",
+                    u.status === "pending" && "bg-warning/10",
+                    u.status === "blocked" && "bg-destructive/5"
+                  )}
+                >
                   <td>
                     <div className="font-medium">{u.name ?? "—"}</div>
                     <div className="text-xs text-muted-foreground">
@@ -73,8 +97,13 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
                     </span>
                   </td>
                   <td>
-                    <span className={cn("text-xs font-semibold", u.isActive ? "text-success" : "text-destructive")}>
-                      {u.isActive ? t.admin.activeUser : t.admin.blocked}
+                    <span
+                      className={cn(
+                        "text-xs font-semibold",
+                        u.status === "active" ? "text-success" : u.status === "pending" ? "text-warning" : "text-destructive"
+                      )}
+                    >
+                      {u.status === "active" ? t.admin.activeUser : u.status === "pending" ? t.admin.pending : t.admin.blocked}
                     </span>
                   </td>
                   <td className="tabular text-right">
@@ -101,7 +130,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
         page={page}
         pages={pages}
         basePath="/admin/users"
-        params={{ q: f.q }}
+        params={{ q: f.q, pending: f.pending }}
         labels={{ prev: t.cabinet.prev, next: t.cabinet.next, page: t.cabinet.pageOf }}
       />
     </main>

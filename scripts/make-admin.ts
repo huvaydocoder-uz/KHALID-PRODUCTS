@@ -13,7 +13,7 @@ if (!email) {
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
 db.user
-  .update({ where: { email }, data: { role: "ADMIN", isActive: true } })
+  .update({ where: { email }, data: { role: "ADMIN", isActive: true, approvedAt: new Date() } })
   .then(async (u) => {
     await db.auditLog.create({ data: { userId: u.id, action: "ROLE_CHANGE", entity: "User", entityId: u.id, meta: { role: "ADMIN", via: "cli" } } });
     console.log(`✓ ${email} endi ADMIN`);

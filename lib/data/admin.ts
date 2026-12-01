@@ -8,7 +8,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 export const ADMIN_PAGE_SIZE = 30;
 
 export async function getDashboardStats() {
-  const [products, noPrice, categories, users, calcs, confirmed, recent] = await Promise.all([
+  const [products, noPrice, categories, users, calcs, confirmed, recent, pendingUsers] = await Promise.all([
     db.product.count(),
     db.product.count({ where: { price: 0 } }),
     db.category.count(),
@@ -16,6 +16,7 @@ export async function getDashboardStats() {
     db.calculation.count(),
     db.calculation.aggregate({ where: { status: "CONFIRMED" }, _sum: { total: true } }),
     getAuditLogs({ page: 1, take: 10 }),
+    db.user.count({ where: { isActive: false, approvedAt: null } }),
   ]);
   return {
     products,
@@ -24,6 +25,7 @@ export async function getDashboardStats() {
     users,
     calcs,
     confirmedSum: Number(confirmed._sum.total ?? 0),
+    pendingUsers,
     recent: recent.rows,
   };
 }
@@ -103,16 +105,16 @@ export async function getProductOr404(id: string) {
 export type ProductFormData = Awaited<ReturnType<typeof getProductOr404>>;
 
 // ── Foydalanuvchilar
-export async function getAdminUsers({ q, page = 1 }: { q?: string; page?: number }) {
-  const where: Prisma.UserWhereInput = q
-    ? {
-        OR: [
-          { name: { contains: q, mode: "insensitive" } },
-          { email: { contains: q, mode: "insensitive" } },
-          { phone: { contains: q } },
-        ],
-      }
-    : {};
+export async function getAdminUsers({ q, page = 1, pending = false }: { q?: string; page?: number; pending?: boolean }) {
+  const where: Prisma.UserWhereInput = {};
+  if (pending) Object.assign(where, { isActive: false, approvedAt: null });
+  if (q) {
+    where.OR = [
+      { name: { contains: q, mode: "insensitive" } },
+      { email: { contains: q, mode: "insensitive" } },
+      { phone: { contains: q } },
+    ];
+  }
   const [total, rows] = await Promise.all([
     db.user.count({ where }),
     db.user.findMany({
@@ -127,6 +129,7 @@ export async function getAdminUsers({ q, page = 1 }: { q?: string; page?: number
         phone: true,
         role: true,
         isActive: true,
+        approvedAt: true,
         createdAt: true,
         passwordHash: true,
         _count: { select: { calculations: true } },
@@ -138,8 +141,10 @@ export async function getAdminUsers({ q, page = 1 }: { q?: string; page?: number
     total,
     pages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
     // Parol xeshi hech qachon klientga bormaydi — faqat "qaysi usulda kiradi" belgisi
-    rows: rows.map(({ passwordHash, accounts, _count, ...u }) => ({
+    rows: rows.map(({ passwordHash, accounts, _count, approvedAt, ...u }) => ({
       ...u,
+      // "pending" — tasdiqlash kutmoqda, "blocked" — bloklangan, "active" — faol
+      status: (u.isActive ? "active" : approvedAt ? "blocked" : "pending") as "active" | "blocked" | "pending",
       calculations: _count.calculations,
       providers: [...(passwordHash ? ["email"] : []), ...accounts.map((a) => a.provider)],
     })),

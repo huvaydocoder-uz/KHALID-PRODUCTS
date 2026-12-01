@@ -10,7 +10,7 @@ import { loginSchema, profileSchema, registerSchema, safeRedirect } from "@/lib/
 import { refresh } from "next/cache";
 import type { ErrorKey } from "@/lib/i18n/dictionaries";
 import { getAdminOrNull } from "@/lib/action-utils";
-import { userActiveSchema, userRoleSchema } from "@/lib/validations/admin";
+import { userActiveSchema, userIdSchema, userRoleSchema } from "@/lib/validations/admin";
 
 export type AuthFormState = {
   ok?: boolean;
@@ -56,15 +56,13 @@ export async function registerUser(_prev: AuthFormState, formData: FormData): Pr
   if (exists) return { fieldErrors: { email: "emailTaken" }, values };
 
   const passwordHash = await bcrypt.hash(password, 12);
+  // isActive=false (sukut) — admin tasdiqlamaguncha kira olmaydi
   const user = await db.user.create({
     data: { name, email, phone, passwordHash },
     select: { id: true },
   });
-  await logAudit({ userId: user.id, action: "CREATE", entity: "User", entityId: user.id, meta: { via: "register" } });
-
-  // Avtomatik kirish → kabinet (signIn redirect "throw" qiladi)
-  await signIn("credentials", { email, password, redirectTo: "/cabinet" });
-  return {};
+  await logAudit({ userId: user.id, action: "CREATE", entity: "User", entityId: user.id, meta: { via: "register", status: "pending" } });
+  return { ok: true };
 }
 
 // ─────────────── Kirish (email + parol) ───────────────
@@ -81,7 +79,7 @@ export async function loginWithCredentials(_prev: AuthFormState, formData: FormD
     return {};
   } catch (err) {
     if (err instanceof CredentialsSignin) {
-      return { error: err.code === "blocked" ? "blocked" : "credentials", values };
+      return { error: err.code === "blocked" ? "blocked" : err.code === "pending" ? "pending" : "credentials", values };
     }
     if (err instanceof AuthError) return { error: "generic", values };
     throw err; // muvaffaqiyatli redirect shu yerdan o'tadi
@@ -153,19 +151,44 @@ export async function setUserActive(input: { id: string; isActive: boolean }): P
   if (!admin) return { error: "forbidden" };
   if (parsed.data.id === admin.id) return { error: "selfAction" };
 
-  const target = await db.user.findUnique({ where: { id: parsed.data.id }, select: { id: true, role: true, isActive: true, email: true } });
+  const target = await db.user.findUnique({ where: { id: parsed.data.id }, select: { id: true, role: true, isActive: true, email: true, approvedAt: true } });
   if (!target) return { error: "notFound" };
   if (!parsed.data.isActive && target.role === "ADMIN" && (await db.user.count({ where: { role: "ADMIN", isActive: true } })) <= 1) {
     return { error: "lastAdmin" };
   }
-  await db.user.update({ where: { id: target.id }, data: { isActive: parsed.data.isActive } });
+  const approving = parsed.data.isActive && !target.approvedAt;
+  await db.user.update({
+    where: { id: target.id },
+    data: { isActive: parsed.data.isActive, ...(approving ? { approvedAt: new Date() } : {}) },
+  });
   await logAudit({
     userId: admin.id,
     action: "UPDATE",
     entity: "User",
     entityId: target.id,
-    meta: { email: target.email, isActive: { from: target.isActive, to: parsed.data.isActive } },
+    meta: { email: target.email, isActive: { from: target.isActive, to: parsed.data.isActive }, ...(approving ? { approved: true } : {}) },
   });
+  refresh();
+  return { ok: true };
+}
+
+/** Tasdiqlanmagan arizani rad etish = hisobni o'chirish (faqat hali tasdiqlanmagan, hisob-kitobi yo'q bo'lsa). */
+export async function rejectPendingUser(input: { id: string }): Promise<AuthFormState> {
+  const parsed = userIdSchema.safeParse(input);
+  if (!parsed.success) return { error: "validation" };
+
+  const admin = await getAdminOrNull();
+  if (!admin) return { error: "forbidden" };
+
+  const target = await db.user.findUnique({
+    where: { id: parsed.data.id },
+    select: { id: true, email: true, approvedAt: true, isActive: true, _count: { select: { calculations: true } } },
+  });
+  if (!target) return { error: "notFound" };
+  if (target.approvedAt || target.isActive || target._count.calculations > 0) return { error: "forbidden" };
+
+  await db.user.delete({ where: { id: target.id } }); // accounts/sessions Cascade bilan o'chadi
+  await logAudit({ userId: admin.id, action: "DELETE", entity: "User", entityId: target.id, meta: { email: target.email, reason: "rejected" } });
   refresh();
   return { ok: true };
 }

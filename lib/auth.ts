@@ -13,6 +13,13 @@ import { logAudit } from "@/lib/audit";
 class BlockedError extends CredentialsSignin {
   code = "blocked";
 }
+/** Ro'yxatdan o'tgan, lekin admin hali tasdiqlamagan foydalanuvchi. */
+class PendingError extends CredentialsSignin {
+  code = "pending";
+}
+
+/** Faol bo'lmagan hisob: tasdiqlanmagan (pending) yoki bloklangan. */
+export const inactiveReason = (u: { approvedAt: Date | null }) => (u.approvedAt ? "blocked" : "pending");
 
 const DUMMY_HASH = bcrypt.hashSync("km-dummy-password", 10);
 
@@ -36,7 +43,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const hash = user?.passwordHash ?? DUMMY_HASH;
         const ok = await bcrypt.compare(password, hash);
         if (!user || !user.passwordHash || !ok) return null;
-        if (!user.isActive) throw new BlockedError();
+        if (!user.isActive) throw inactiveReason(user) === "pending" ? new PendingError() : new BlockedError();
 
         return { id: user.id, name: user.name, email: user.email, image: user.image, role: user.role };
       },
@@ -44,14 +51,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     ...authConfig.callbacks,
-    // Google orqali kirishda ham bloklanganlarni to'xtatamiz
+    // Google orqali kirishda ham tasdiqlanmagan/bloklanganlarni to'xtatamiz.
+    // Yangi Google foydalanuvchisi yaratiladi (sukut bo'yicha isActive=false) — u ham tasdiqlashni kutadi.
     async signIn({ user }) {
       if (!user.email) return false;
       const existing = await db.user.findUnique({
         where: { email: user.email.toLowerCase() },
-        select: { isActive: true },
+        select: { isActive: true, approvedAt: true },
       });
-      return existing ? existing.isActive : true;
+      if (!existing) return true;
+      if (existing.isActive) return true;
+      return `/login?status=${inactiveReason(existing)}`;
     },
     async jwt({ token, user }) {
       if (user?.id) {

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDictionary } from "@/lib/i18n";
-import { getCurrentUser } from "@/lib/dal";
+import { getCurrentUser, getSessionAccountStatus } from "@/lib/dal";
+import { AccountNotice } from "@/components/auth/account-notice";
 import { googleEnabled } from "@/lib/auth";
 import { safeRedirect } from "@/lib/validations/auth";
 import { AuthCard } from "@/components/auth/auth-card";
@@ -15,6 +16,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getCurrentUser()) redirect("/cabinet");
   const [{ t }, sp] = await Promise.all([getDictionary(), searchParams]);
   const callbackUrl = safeRedirect(sp.callbackUrl);
+  // Holat: URL'dan (Google rad etgan) yoki sessiyadan (Google orqali yangi ro'yxatdan o'tgan)
+  const fromUrl = sp.status === "pending" || sp.status === "blocked" ? sp.status : null;
+  const status = fromUrl ?? (await getSessionAccountStatus());
 
   return (
     <AuthCard
@@ -30,6 +34,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </span>
       }
     >
+      {status && <AccountNotice status={status} text={t.errors[status]} />}
       <LoginForm t={{ auth: t.auth, errors: t.errors }} callbackUrl={callbackUrl} />
     </AuthCard>
   );

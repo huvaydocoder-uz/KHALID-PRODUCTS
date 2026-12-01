@@ -64,7 +64,10 @@ model User {
   passwordHash  String?
   phone         String?
   role          Role      @default(USER)
-  isActive      Boolean   @default(true) // admin bloklashi mumkin
+  /// Xavfsiz sukut: yangi foydalanuvchi (forma yoki Google) admin tasdiqlamaguncha kira olmaydi
+  isActive      Boolean   @default(false)
+  /// Admin tasdiqlagan vaqt. null + isActive=false → "kutmoqda"; qiymat bor + isActive=false → "bloklangan"
+  approvedAt    DateTime?
   locale        Locale    @default(UZ)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

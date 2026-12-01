@@ -59,7 +59,14 @@ npm run make-admin -- rahbar@gmail.com
 - Narx 0 bo'lgan mahsulot kalkulyatorda "kelishiladi" deb ko'rinadi va summaga qo'shilmaydi.
 - Ochiq katalog serverda keshlanadi (`lib/catalog.ts`, tag: `catalog`); admin o'zgartirganda kesh yangilanadi.
 
-## 6. Shaxsiy kabinet (`/cabinet`)
+## 6. Ro'yxatdan o'tish va tasdiqlash
+
+- Har kim `/register` orqali (yoki Google bilan) ariza qoldira oladi, lekin **admin tasdiqlamaguncha kira olmaydi**.
+- Yangi foydalanuvchi sukut bo'yicha `isActive = false`, `approvedAt = null` ("kutmoqda").
+- Admin: **Boshqaruv → "Tasdiqlash kutmoqda"** kartasi → **Tasdiqlash** yoki **Rad etish** (hisob o'chiriladi).
+- Bloklangan (avval tasdiqlangan) va tasdiqlanmagan hisoblar kirish sahifasida turli xabar ko'radi.
+
+## 6.1. Shaxsiy kabinet (`/cabinet`)
 
 - Kalkulyatordagi hisob oynasida **«Saqlash»** → hisob-kitob `KM-000001` raqami bilan saqlanadi.
   Klient faqat mahsulot ID va miqdorni yuboradi; **narx, nom va summa serverda bazadan** olinadi.

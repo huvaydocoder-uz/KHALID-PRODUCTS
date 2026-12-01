@@ -31,8 +31,8 @@ async function seedAdmin() {
   const admin = await db.user.upsert({
     where: { email },
     // Mavjud bo'lsa faqat rol va faollik tiklanadi — parol ustidan yozilmaydi
-    update: { role: "ADMIN", isActive: true },
-    create: { email, name: "Administrator", role: "ADMIN", passwordHash },
+    update: { role: "ADMIN", isActive: true, approvedAt: new Date() },
+    create: { email, name: "Administrator", role: "ADMIN", passwordHash, isActive: true, approvedAt: new Date() },
   });
   await db.auditLog.create({
     data: { userId: admin.id, action: "SEED", entity: "User", entityId: admin.id, meta: { role: "ADMIN" } },

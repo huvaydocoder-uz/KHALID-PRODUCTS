@@ -46,3 +46,17 @@ export async function requireAdmin(callbackUrl = "/admin"): Promise<CurrentUser>
   if (user.role !== "ADMIN") redirect("/cabinet?denied=admin");
   return user;
 }
+
+/**
+ * Sessiyasi bor, lekin faol bo'lmagan hisob holati (masalan, Google orqali yangi ro'yxatdan o'tgan):
+ * "pending" — admin hali tasdiqlamagan, "blocked" — bloklangan, null — muammo yo'q yoki sessiya yo'q.
+ */
+export async function getSessionAccountStatus(): Promise<"pending" | "blocked" | null> {
+  await connection();
+  const session = await auth();
+  const id = session?.user?.id;
+  if (!id) return null;
+  const user = await db.user.findUnique({ where: { id }, select: { isActive: true, approvedAt: true } });
+  if (!user || user.isActive) return null;
+  return user.approvedAt ? "blocked" : "pending";
+}
