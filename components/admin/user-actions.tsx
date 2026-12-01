@@ -2,13 +2,21 @@
 
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { Ban, Check, ShieldCheck, ShieldOff, UserCheck, X } from "lucide-react";
-import { rejectPendingUser, setUserActive, setUserRole } from "@/actions/users";
+import { Ban, Check, ShieldCheck, ShieldOff, Trash2, UserCheck, X } from "lucide-react";
+import { deleteUser, rejectPendingUser, setUserActive, setUserRole } from "@/actions/users";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
 
 type Props = {
-  user: { id: string; role: "USER" | "ADMIN"; isActive: boolean; status: "active" | "blocked" | "pending"; calculations: number };
+  user: {
+    id: string;
+    name: string | null;
+    email: string;
+    role: "USER" | "ADMIN";
+    isActive: boolean;
+    status: "active" | "blocked" | "pending";
+    calculations: number;
+  };
   isSelf: boolean;
   t: Pick<Dictionary, "admin" | "errors">;
 };
@@ -79,6 +87,25 @@ export function UserActions({ user, isSelf, t }: Props) {
       >
         {user.isActive ? <Ban /> : <UserCheck />}
         {user.isActive ? t.admin.block : t.admin.unblock}
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-destructive hover:bg-destructive/10"
+        disabled={pending}
+        title={t.admin.deleteUser}
+        onClick={() => {
+          // Ikki bosqichli ogohlantirish: kim o'chadi va uning nechta hisob-kitobi yo'qoladi
+          const lines = [
+            t.admin.deleteUserConfirm.replace("{name}", user.name ? `${user.name} (${user.email})` : user.email),
+            user.calculations > 0 ? t.admin.deleteUserCalcs.replace("{n}", String(user.calculations)) : "",
+            t.admin.deleteUserHint,
+          ].filter(Boolean);
+          if (window.confirm(lines.join("\n\n"))) run(() => deleteUser({ id: user.id }), t.admin.userDeleted);
+        }}
+      >
+        <Trash2 />
+        {t.admin.deleteUser}
       </Button>
     </div>
   );

@@ -192,3 +192,38 @@ export async function rejectPendingUser(input: { id: string }): Promise<AuthForm
   refresh();
   return { ok: true };
 }
+
+/**
+ * Foydalanuvchini butunlay o'chirish (admin).
+ * Himoyalar: o'zini o'chira olmaydi; oxirgi faol admin o'chmaydi.
+ * Uning hisob-kitoblari ham o'chadi (Cascade); audit yozuvlari saqlanadi (userId → NULL).
+ */
+export async function deleteUser(input: { id: string }): Promise<AuthFormState> {
+  // 1) Zod
+  const parsed = userIdSchema.safeParse(input);
+  if (!parsed.success) return { error: "validation" };
+  // 2) Huquq
+  const admin = await getAdminOrNull();
+  if (!admin) return { error: "forbidden" };
+  if (parsed.data.id === admin.id) return { error: "selfAction" };
+  // 3) Baza
+  const target = await db.user.findUnique({
+    where: { id: parsed.data.id },
+    select: { id: true, email: true, role: true, isActive: true, _count: { select: { calculations: true } } },
+  });
+  if (!target) return { error: "notFound" };
+  if (target.role === "ADMIN" && target.isActive && (await db.user.count({ where: { role: "ADMIN", isActive: true } })) <= 1) {
+    return { error: "lastAdmin" };
+  }
+
+  await db.user.delete({ where: { id: target.id } });
+  await logAudit({
+    userId: admin.id,
+    action: "DELETE",
+    entity: "User",
+    entityId: target.id,
+    meta: { email: target.email, role: target.role, calculationsDeleted: target._count.calculations },
+  });
+  refresh();
+  return { ok: true };
+}
