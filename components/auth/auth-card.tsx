@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { loginWithGoogle } from "@/actions/users";
+import { Logo } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -18,9 +18,7 @@ export function AuthCard({ title, subtitle, children, footer, google }: Props) {
     <main className="flex flex-1 items-center justify-center px-4 py-10">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <Link href="/" className="mx-auto mb-2 text-xl font-black tracking-[0.2em]">
-            KHALID
-          </Link>
+          <Logo size="lg" className="mx-auto mb-2" />
           <CardTitle className="text-2xl">{title}</CardTitle>
           <CardDescription>{subtitle}</CardDescription>
         </CardHeader>

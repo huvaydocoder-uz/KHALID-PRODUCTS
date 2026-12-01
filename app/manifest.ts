@@ -13,8 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#0f1114",
-    theme_color: "#1b1e23",
+    background_color: "#121212", // logotip foni bilan bir xil — ochilish ekrani (splash) uzluksiz ko'rinadi
+    theme_color: "#121212",
     categories: ["business", "productivity"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
@@ -25,7 +25,6 @@ export default function manifest(): MetadataRoute.Manifest {
         type: "image/png",
         purpose: "maskable",
       },
-      { src: "/icons/icon.svg", sizes: "any", type: "image/svg+xml" },
     ],
   };
 }

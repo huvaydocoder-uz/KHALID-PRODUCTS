@@ -3,7 +3,7 @@
 //  - Statik fayllar (_next/static, ikonkalar, shriftlar): cache-first
 //  - Sahifalar (navigatsiya): network-first, internet yo'q bo'lsa — keshdagi nusxa yoki /offline
 //  - Server Action / POST so'rovlar: hech qachon keshlanmaydi
-const VERSION = "km-v1";
+const VERSION = "km-v2"; // logotip yangilandi — eski kesh tozalanadi
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const OFFLINE_URL = "/offline";
@@ -12,7 +12,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((c) => c.addAll([OFFLINE_URL, "/icons/icon-192.png", "/icons/icon.svg"]))
+      .then((c) => c.addAll([OFFLINE_URL, "/icons/icon-192.png", "/brand/logo.png"]))
       .catch(() => undefined)
       .then(() => self.skipWaiting())
   );
