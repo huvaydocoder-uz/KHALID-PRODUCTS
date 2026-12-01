@@ -54,7 +54,8 @@ npm run make-admin -- rahbar@gmail.com
 ## 5. Katalog va narxlar
 
 - Boshlang'ich katalog: `prisma/catalog-data.ts` (rahbar bergan qoldiq ro'yxati + khalidmetall.uz bo'limlari).
-  Seed qayta ishga tushirilsa, mavjud mahsulotlar va kiritilgan narxlar **o'zgarmaydi** — faqat yo'qlari qo'shiladi.
+  Seed faqat bo'sh bazada ishlaydi. Yetishmayotgan mahsulotlarni qo'shish: `SEED_FORCE=1 npx prisma db seed`
+  (mavjud mahsulotlar va narxlar o'zgarmaydi).
 - Narx 0 bo'lgan mahsulot kalkulyatorda "kelishiladi" deb ko'rinadi va summaga qo'shilmaydi.
 - Ochiq katalog serverda keshlanadi (`lib/catalog.ts`, tag: `catalog`); admin o'zgartirganda kesh yangilanadi.
 
@@ -101,47 +102,40 @@ Narx yoki katalog o'zgarganda `updateTag("catalog")` chaqiriladi — kalkulyator
 
 ## 10. Vercel'ga deploy (Neon bazasi bilan)
 
-Taxminan 20–30 daqiqa. Hisoblar ochish, parollar va to'lov — sizning qo'lingizda.
+Taxminan 15 daqiqa. Hisob ochish, kirish va maxfiy qiymatlar — sizning qo'lingizda.
+Kod: https://github.com/huvaydocoder-uz/KHALID-PRODUCTS
 
-### 10.1. Kodni GitHub'ga joylash
-```bash
-git add -A && git commit -m "Khalid Metall: birinchi versiya"
-# GitHub'da bo'sh PRIVATE repo oching (masalan khalid-metall), so'ng:
-git remote add origin https://github.com/<akkaunt>/khalid-metall.git
-git push -u origin main
-```
-`.env` hech qachon GitHub'ga tushmaydi (`.gitignore` da). Faqat `.env.example` boradi.
+### 10.1. Vercel'ga kirish va loyihani import qilish
+1. https://vercel.com/signup → **Continue with GitHub** (`huvaydocoder-uz` akkaunti).
+2. **Add New… → Project** → `KHALID-PRODUCTS` → **Import**.
+   Framework: **Next.js** (avtomatik). Root Directory: `./`. Hali **Deploy bosmang**.
 
-### 10.2. Neon bazasi
-1. https://neon.tech → **Sign up** → **New project**: nomi `khalid-metall`, **Region: AWS Europe Central 1 (Frankfurt)**
-   (Vercel ham Frankfurt'da — `vercel.json` → `fra1`; baza va server yaqin bo'lsa, sahifalar tez ochiladi).
-2. **Dashboard → Connect**:
-   - **Pooled connection** yoqilgan holdagi manzil → `DATABASE_URL`
-   - **Pooled connection** o'chirilgan holdagi manzil → `DIRECT_URL`
+### 10.2. O'zgaruvchilar (Environment Variables)
+Import sahifasidagi **Environment Variables** bo'limida qo'shing:
 
-### 10.3. Bazani tayyorlash (o'z kompyuteringizdan, bir marta)
-`.env` dagi `DATABASE_URL` va `DIRECT_URL` ni Neon manzillariga almashtiring, `SEED_ADMIN_EMAIL` va
-kuchli `SEED_ADMIN_PASSWORD` yozing, so'ng:
-```bash
-npx prisma migrate deploy   # jadvallar yaratiladi
-npx prisma db seed          # birinchi admin + katalog (151 mahsulot, narxlar 0)
-```
-Seed'dan keyin `SEED_ADMIN_PASSWORD` ni `.env` dan o'chirib qo'yish tavsiya etiladi.
+| Nomi | Qiymati |
+|---|---|
+| `AUTH_SECRET` | Tasodifiy 32+ belgi: `npx auth secret` yoki `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `SEED_ADMIN_EMAIL` | Birinchi admin emaili, masalan `admin@khalidmetall.uz` |
+| `SEED_ADMIN_PASSWORD` | Kuchli parol (kamida 8 belgi) — birinchi kirish uchun |
 
-### 10.4. Vercel loyihasi
-1. https://vercel.com → **Add New → Project** → GitHub repo'ni tanlang. Framework: Next.js (avtomatik).
-2. **Environment Variables** (Production + Preview):
+So'ng **Deploy**. Birinchi build **xato beradi** (baza hali yo'q) — bu normal, keyingi qadamda ulaymiz.
 
-   | Nomi | Qiymati |
-   |---|---|
-   | `DATABASE_URL` | Neon pooled manzil |
-   | `DIRECT_URL` | Neon direct manzil |
-   | `AUTH_SECRET` | `npx auth secret` natijasi (lokaldagidan **boshqa**, yangi qiymat) |
-   | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | ixtiyoriy (10.6) |
+### 10.3. Neon bazasini bir tugma bilan ulash
+1. Vercel → loyiha → **Storage** → **Create Database** → **Neon** → **Continue**.
+2. Region: **Frankfurt (eu-central-1)** (server ham Frankfurt'da — `vercel.json` → `fra1`).
+   Plan: **Free**. → **Create** → loyihaga **Connect** (Production, Preview, Development).
+3. Vercel o'zi `DATABASE_URL` (pooled) va `DATABASE_URL_UNPOOLED` (migratsiya uchun) qo'shadi.
 
-3. **Deploy**. Vercel `npm run vercel-build` ni ishga tushiradi: `prisma generate` → `prisma migrate deploy`
-   (yangi migratsiyalar avtomatik qo'llanadi) → `next build`.
-4. Tayyor: `https://<loyiha>.vercel.app`. Admin bilan kiring → `/admin` → narxlarni kiriting.
+### 10.4. Qayta deploy
+**Deployments** → oxirgi deploy → **⋯ → Redeploy**. `npm run vercel-build` quyidagilarni bajaradi:
+1. `prisma migrate deploy` — jadvallar yaratiladi (keyingi deploylarda faqat yangi migratsiyalar);
+2. `prisma db seed` — **faqat birinchi marta**: admin (bazada faol admin bo'lmasa) va katalog
+   (bazada bo'lim bo'lmasa: 11 bo'lim, 151 mahsulot, narxlar 0). Keyingi deploylarda hech narsaga tegmaydi;
+3. `next build`.
+
+Tayyor: `https://<loyiha>.vercel.app` → `SEED_ADMIN_EMAIL` bilan kiring → `/admin` → narxlarni kiriting.
+Muvaffaqiyatli kirgach, Vercel'dan **`SEED_ADMIN_PASSWORD` ni o'chirib qo'ying** (endi kerak emas).
 
 ### 10.5. O'z domeningiz (`app.khalidmetall.uz`)
 Asosiy sayt `khalidmetall.uz` o'z joyida qoladi, ilova subdomenda ishlaydi:

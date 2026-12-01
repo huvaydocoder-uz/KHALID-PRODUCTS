@@ -1,19 +1,30 @@
 // Boshlang'ich ma'lumotlar: birinchi ADMIN + katalog (bo'limlar va mahsulotlar).
-// Qayta ishga tushirish xavfsiz: mavjud bo'lim/mahsulotlar va admin kiritgan narxlar o'zgarmaydi.
-// Ishga tushirish: npx prisma db seed
+//
+// Vercel'da har deploy'da avtomatik ishlaydi (vercel-build), lekin faqat BIRINCHI marta ta'sir qiladi:
+//  - admin: bazada faol ADMIN bo'lmasa yaratiladi (keyin admin rollarini o'zgartirsa — tegilmaydi)
+//  - katalog: bazada bitta ham bo'lim bo'lmasa yaratiladi (keyin admin o'chirgan mahsulotlar qaytib kelmaydi)
+// Majburan qayta ishlatish (yetishmayotgan mahsulotlarni qo'shish): SEED_FORCE=1 npx prisma db seed
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import { CATALOG } from "./catalog-data";
 
-const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
+const connectionString =
+  process.env.DIRECT_URL || process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: connectionString! }) });
+const FORCE = process.env.SEED_FORCE === "1";
 
 async function seedAdmin() {
+  const activeAdmins = await db.user.count({ where: { role: "ADMIN", isActive: true } });
+  if (activeAdmins > 0 && !FORCE) {
+    console.log(`• Admin: bazada ${activeAdmins} ta faol admin bor — o'tkazib yuborildi`);
+    return;
+  }
   const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD ?? "";
   if (!email || password.length < 8) {
-    console.warn("⚠ SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD (kamida 8 belgi) .env da yo'q — admin yaratilmadi.");
+    console.warn("⚠ Admin yaratilmadi: SEED_ADMIN_EMAIL va SEED_ADMIN_PASSWORD (kamida 8 belgi) berilmagan.");
     return;
   }
   const passwordHash = await bcrypt.hash(password, 12);
@@ -30,6 +41,11 @@ async function seedAdmin() {
 }
 
 async function seedCatalog() {
+  const existing = await db.category.count();
+  if (existing > 0 && !FORCE) {
+    console.log(`• Katalog: bazada ${existing} ta bo'lim bor — o'tkazib yuborildi`);
+    return;
+  }
   let created = 0;
   for (const [ci, cat] of CATALOG.entries()) {
     const category = await db.category.upsert({
@@ -57,6 +73,7 @@ async function seedCatalog() {
 }
 
 async function main() {
+  if (!connectionString) throw new Error("DATABASE_URL topilmadi");
   await seedAdmin();
   await seedCatalog();
 }
