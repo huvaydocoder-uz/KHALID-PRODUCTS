@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Vaqtinchalik belgi: asl KHALID logotipi kelganda almashtiriladi -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a2d33"/>
+      <stop offset="1" stop-color="#0f1114"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f6f8"/>
+      <stop offset=".45" stop-color="#a9b0b9"/>
+      <stop offset=".55" stop-color="#d9dee3"/>
+      <stop offset="1" stop-color="#7d858f"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <g fill="none" stroke="url(#steel)" stroke-width="34" stroke-linejoin="miter">
+    <path d="M150 120v272"/>
+    <path d="M362 120 206 256l156 136"/>
+    <path d="M256 120h106v106" opacity=".55"/>
+    <path d="M256 392h106V286" opacity=".55"/>
+  </g>
+</svg>

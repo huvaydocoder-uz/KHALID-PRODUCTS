@@ -1,0 +1,4 @@
+# Barcha matn fayllari repoda LF bilan saqlanadi (Windows/Mac/Linux bir xil)
+* text=auto eol=lf
+*.png binary
+*.ico binary

@@ -1,0 +1,173 @@
+# Khalid Metall — narx kalkulyatori (PWA)
+
+Metall mahsulotlari narxini tezkor hisoblash, Excel'ga chiqarish va katalogni boshqarish tizimi.
+**Stack:** Next.js 16 (App Router) · TypeScript · Tailwind 4 + shadcn/ui · Prisma 7 + PostgreSQL · Auth.js v5 · Zod.
+
+## 1. Ishga tushirish (lokal)
+
+```bash
+npm install            # prisma generate avtomatik ishlaydi
+cp .env.example .env   # va qiymatlarni to'ldiring (pastga qarang)
+npx prisma migrate deploy
+npx prisma db seed     # birinchi admin + katalog (11 bo'lim, 151 mahsulot, narxlar 0)
+npm run dev            # http://localhost:3000
+```
+
+Lokal baza yo'q bo'lsa: `npx prisma dev -n khalid -d` buyrug'i Postgres'ni lokal ishga tushiradi va
+ulanish manzilini chiqaradi. Shu manzilni `.env` dagi `DATABASE_URL` ga qo'ying.
+
+## 2. `.env` o'zgaruvchilari
+
+| O'zgaruvchi | Majburiy | Izoh |
+|---|---|---|
+| `DATABASE_URL` | ✅ | Ilova uchun **pooled** ulanish (Neon: host'da `-pooler`) |
+| `DIRECT_URL` | production'da ✅ | Migratsiyalar uchun **to'g'ridan-to'g'ri** ulanish (lokal Postgres'da shart emas) |
+| `AUTH_SECRET` | ✅ | `npx auth secret` bilan yarating |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | ixtiyoriy | Bo'lmasa "Google orqali kirish" tugmasi ko'rinmaydi |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | seed uchun | Birinchi admin (parol kamida 8 belgi) |
+
+Google OAuth redirect URI: `https://SIZNING-DOMEN/api/auth/callback/google`
+(lokal: `http://localhost:3000/api/auth/callback/google`).
+
+## 3. Migratsiyalar
+
+Bazadagi har qanday o'zgarish faqat migratsiya orqali:
+
+```bash
+# schema.prisma ni o'zgartirgandan keyin (dev):
+npm run db:migrate -- --name qisqa_nom
+# production / Vercel:
+npm run db:deploy
+```
+
+## 4. Birinchi adminni yaratish
+
+**A usul — seed:** `.env` ga `SEED_ADMIN_EMAIL` va `SEED_ADMIN_PASSWORD` yozing, so'ng `npx prisma db seed`.
+Foydalanuvchi mavjud bo'lsa, faqat roli ADMIN qilinadi (parol o'zgarmaydi).
+
+**B usul — mavjud foydalanuvchini ko'tarish** (masalan, Google orqali kirgan rahbar):
+
+```bash
+npm run make-admin -- rahbar@gmail.com
+```
+
+## 5. Katalog va narxlar
+
+- Boshlang'ich katalog: `prisma/catalog-data.ts` (rahbar bergan qoldiq ro'yxati + khalidmetall.uz bo'limlari).
+  Seed qayta ishga tushirilsa, mavjud mahsulotlar va kiritilgan narxlar **o'zgarmaydi** — faqat yo'qlari qo'shiladi.
+- Narx 0 bo'lgan mahsulot kalkulyatorda "kelishiladi" deb ko'rinadi va summaga qo'shilmaydi.
+- Ochiq katalog serverda keshlanadi (`lib/catalog.ts`, tag: `catalog`); admin o'zgartirganda kesh yangilanadi.
+
+## 6. Shaxsiy kabinet (`/cabinet`)
+
+- Kalkulyatordagi hisob oynasida **«Saqlash»** → hisob-kitob `KM-000001` raqami bilan saqlanadi.
+  Klient faqat mahsulot ID va miqdorni yuboradi; **narx, nom va summa serverda bazadan** olinadi.
+- Saqlangan narxlar "snapshot" — keyin katalog narxi o'zgarsa ham eski hisob o'zgarmaydi.
+- `/cabinet/calculations`: qidiruv (raqam/mijoz), holat filtri, sahifalash.
+- Tafsilot: holat (Qoralama → Yuborilgan → Tasdiqlangan / Bekor), mijoz ma'lumoti va izoh,
+  Excel (UZ/RU), «Kalkulyatorda ochish», o'chirish. Foydalanuvchi faqat o'z hisob-kitoblarini ko'radi
+  (boshqasining havolasi → 404); ADMIN hammasini ko'ra oladi.
+
+## 7. Admin panel (`/admin`, faqat ADMIN)
+
+| Bo'lim | Imkoniyatlar |
+|---|---|
+| Boshqaruv | Statistika (mahsulotlar, **narxsizlar**, foydalanuvchilar, hisoblar), so'nggi harakatlar |
+| Mahsulotlar | Qidiruv, bo'lim/narxsiz filtri; **narx va qoldiqni jadvalda tezkor tahrirlash** (Enter); mavjudlik tugmasi; yaratish/tahrirlash/o'chirish |
+| Bo'limlar | Qo'shish (slug avtomatik), tahrirlash, yashirish; faqat bo'sh bo'limni o'chirish mumkin |
+| Foydalanuvchilar | Rol berish/olish, bloklash; o'zini o'zgartirib bo'lmaydi, oxirgi admin saqlanadi |
+| Hisob-kitoblar | Barcha foydalanuvchilarning hisoblari, qidiruv va holat filtri |
+| Audit | Kim, qachon, nimani o'zgartirgani (oldingi va yangi qiymat bilan) |
+
+Narx yoki katalog o'zgarganda `updateTag("catalog")` chaqiriladi — kalkulyator **darhol** yangilanadi.
+
+## 8. Xavfsizlik qanday qurilgan
+
+- `proxy.ts` — faqat "tizimga kirganmi?" tekshiradi (`/cabinet`, `/admin`).
+- `lib/dal.ts` → `requireUser()` / `requireAdmin()` — **rol va bloklash har so'rovda bazadan** tekshiriladi.
+  Admin rolni o'zgartirsa yoki foydalanuvchini bloklasa, qayta kirishsiz darhol kuchga kiradi.
+- Har bir Server Action: **Zod → huquq → baza** tartibida.
+- Admin action'lari interfeysdan tashqari to'g'ridan-to'g'ri chaqirilsa ham `forbidden` qaytaradi (rol bazadan tekshiriladi).
+- Parollar bcrypt (12 raund) bilan xeshlanadi; kirishlar va o'zgarishlar `audit_logs` ga yoziladi.
+
+## 9. Foydali buyruqlar
+
+| Buyruq | Vazifasi |
+|---|---|
+| `npm run build` | Production build |
+| `npm run typecheck` | TypeScript tekshiruvi |
+| `npm run db:studio` | Bazani brauzerda ko'rish |
+| `npm run icons` | `public/icons/icon.svg` dan PWA ikonkalarini qayta yaratish |
+
+## 10. Vercel'ga deploy (Neon bazasi bilan)
+
+Taxminan 20–30 daqiqa. Hisoblar ochish, parollar va to'lov — sizning qo'lingizda.
+
+### 10.1. Kodni GitHub'ga joylash
+```bash
+git add -A && git commit -m "Khalid Metall: birinchi versiya"
+# GitHub'da bo'sh PRIVATE repo oching (masalan khalid-metall), so'ng:
+git remote add origin https://github.com/<akkaunt>/khalid-metall.git
+git push -u origin main
+```
+`.env` hech qachon GitHub'ga tushmaydi (`.gitignore` da). Faqat `.env.example` boradi.
+
+### 10.2. Neon bazasi
+1. https://neon.tech → **Sign up** → **New project**: nomi `khalid-metall`, **Region: AWS Europe Central 1 (Frankfurt)**
+   (Vercel ham Frankfurt'da — `vercel.json` → `fra1`; baza va server yaqin bo'lsa, sahifalar tez ochiladi).
+2. **Dashboard → Connect**:
+   - **Pooled connection** yoqilgan holdagi manzil → `DATABASE_URL`
+   - **Pooled connection** o'chirilgan holdagi manzil → `DIRECT_URL`
+
+### 10.3. Bazani tayyorlash (o'z kompyuteringizdan, bir marta)
+`.env` dagi `DATABASE_URL` va `DIRECT_URL` ni Neon manzillariga almashtiring, `SEED_ADMIN_EMAIL` va
+kuchli `SEED_ADMIN_PASSWORD` yozing, so'ng:
+```bash
+npx prisma migrate deploy   # jadvallar yaratiladi
+npx prisma db seed          # birinchi admin + katalog (151 mahsulot, narxlar 0)
+```
+Seed'dan keyin `SEED_ADMIN_PASSWORD` ni `.env` dan o'chirib qo'yish tavsiya etiladi.
+
+### 10.4. Vercel loyihasi
+1. https://vercel.com → **Add New → Project** → GitHub repo'ni tanlang. Framework: Next.js (avtomatik).
+2. **Environment Variables** (Production + Preview):
+
+   | Nomi | Qiymati |
+   |---|---|
+   | `DATABASE_URL` | Neon pooled manzil |
+   | `DIRECT_URL` | Neon direct manzil |
+   | `AUTH_SECRET` | `npx auth secret` natijasi (lokaldagidan **boshqa**, yangi qiymat) |
+   | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | ixtiyoriy (10.6) |
+
+3. **Deploy**. Vercel `npm run vercel-build` ni ishga tushiradi: `prisma generate` → `prisma migrate deploy`
+   (yangi migratsiyalar avtomatik qo'llanadi) → `next build`.
+4. Tayyor: `https://<loyiha>.vercel.app`. Admin bilan kiring → `/admin` → narxlarni kiriting.
+
+### 10.5. O'z domeningiz (`app.khalidmetall.uz`)
+Asosiy sayt `khalidmetall.uz` o'z joyida qoladi, ilova subdomenda ishlaydi:
+1. Vercel → Project → **Settings → Domains** → `app.khalidmetall.uz` qo'shing.
+2. Domen provayderingiz (DNS) panelida: **CNAME** `app` → `cname.vercel-dns.com`
+3. 5–30 daqiqada SSL (https) avtomatik ulanadi. PWA o'rnatish faqat https'da ishlaydi — Vercel buni beradi.
+
+### 10.6. Google orqali kirish (ixtiyoriy)
+1. https://console.cloud.google.com → yangi loyiha → **APIs & Services → OAuth consent screen**
+   (External, ilova nomi "Khalid Metall", email).
+2. **Credentials → Create credentials → OAuth client ID → Web application**:
+   - Authorized JavaScript origins: `https://app.khalidmetall.uz`
+   - Authorized redirect URIs: `https://app.khalidmetall.uz/api/auth/callback/google`
+     (va kerak bo'lsa `https://<loyiha>.vercel.app/api/auth/callback/google`)
+3. Client ID / Secret → Vercel'da `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` → **Redeploy**.
+
+### 10.7. Keyingi yangilanishlar
+- Kodni o'zgartirib `git push` qilsangiz — Vercel avtomatik qayta deploy qiladi.
+- Bazaga yangi ustun/jadval: `npm run db:migrate -- --name nima_ozgardi` (lokal) → commit → push.
+  Production'da migratsiya deploy paytida o'zi qo'llanadi.
+- Rahbar Google orqali kirgan bo'lsa, uni admin qilish: `.env` da Neon manzillari bilan
+  `npm run make-admin -- rahbar@gmail.com`.
+
+### 10.8. Tekshiruv ro'yxati (deploy'dan keyin)
+- [ ] Bosh sahifa ochiladi, katalog ko'rinadi, UZ/RU va tungi mavzu ishlaydi
+- [ ] Admin bilan kirish → `/admin` → bitta narx kiritish → kalkulyatorda darhol ko'rinadi
+- [ ] Excel yuklab olinadi
+- [ ] Telefonda: brauzer menyusi → **"Bosh ekranga qo'shish"** (Android: Chrome; iPhone: Safari → Ulashish)
+- [ ] Oddiy foydalanuvchi `/admin` ga kira olmaydi

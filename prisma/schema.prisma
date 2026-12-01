@@ -1,0 +1,240 @@
+// Khalid Metall — ma'lumotlar bazasi sxemasi
+// O'zgarishlar faqat `npx prisma migrate dev` orqali bazaga tushadi.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────── ENUMLAR ───────────────────────────
+
+/// GUEST — bazada saqlanmaydi: tizimga kirmagan har qanday tashrifchi.
+enum Role {
+  USER // ro'yxatdan o'tgan foydalanuvchi / menejer
+  ADMIN // boshqaruvchi / rahbar
+}
+
+enum Locale {
+  UZ
+  RU
+}
+
+/// Mahsulot o'lchov birligi (narx shu birlik uchun)
+enum Unit {
+  METR // m
+  DONA // dona
+  KG // kg
+  TONNA // t
+  LIST // list
+  PACHKA // pachka
+  M2 // m²
+  KOMPLEKT // komplekt
+}
+
+enum CalculationStatus {
+  DRAFT // qoralama
+  SENT // mijozga yuborilgan
+  CONFIRMED // tasdiqlangan (buyurtmaga aylangan)
+  CANCELLED // bekor qilingan
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  EXPORT
+  ROLE_CHANGE
+  SEED
+}
+
+// ─────────────────────────── FOYDALANUVCHILAR ───────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  /// bcrypt xeshi. Faqat Google orqali kirganlarda null bo'ladi.
+  passwordHash  String?
+  phone         String?
+  role          Role      @default(USER)
+  isActive      Boolean   @default(true) // admin bloklashi mumkin
+  locale        Locale    @default(UZ)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts     Account[]
+  sessions     Session[]
+  calculations Calculation[]
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+// Auth.js (Google kirish) uchun majburiy jadvallar
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─────────────────────────── KATALOG ───────────────────────────
+
+model Category {
+  id          String   @id @default(cuid())
+  slug        String   @unique // masalan: "profil-truba"
+  nameUz      String
+  nameRu      String
+  descriptionUz String?
+  descriptionRu String?
+  icon        String? // lucide ikonka nomi yoki rasm URL
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+
+  @@index([sortOrder])
+  @@map("categories")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  categoryId  String
+  /// Mahsulot nomi, masalan: "Profil truba" / "Профильная труба"
+  nameUz      String
+  nameRu      String
+  /// O'lcham/marka, masalan: "40×20×1.5", "Ø12", "Ø57×2.5"
+  size        String?
+  unit        Unit     @default(METR)
+  /// Birlik narxi, so'mda. Boshlang'ich qiymat 0 — keyin admin kiritadi.
+  price       Decimal  @default(0) @db.Decimal(14, 2)
+  /// Ombordagi qoldiq (birlik bo'yicha). null = noma'lum.
+  stock       Decimal? @db.Decimal(14, 3)
+  /// Izoh: "Samet", "1,5 pachka" va h.k.
+  note        String?
+  imageUrl    String?
+  isAvailable Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category         Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  calculationItems CalculationItem[]
+
+  @@index([categoryId, sortOrder])
+  @@index([nameUz])
+  @@map("products")
+}
+
+// ─────────────────────────── HISOB-KITOBLAR ───────────────────────────
+
+/// Mijoz uchun tayyorlangan narx hisob-kitobi (kommercheskiy taklif).
+model Calculation {
+  id            String            @id @default(cuid())
+  /// Inson o'qiy oladigan raqam: KM-000123
+  number        Int               @unique @default(autoincrement())
+  userId        String
+  customerName  String?
+  customerPhone String?
+  note          String?
+  status        CalculationStatus @default(DRAFT)
+  locale        Locale            @default(UZ) // Excel qaysi tilda chiqarilgan
+  /// Barcha qatorlar yig'indisi (serverda hisoblanadi)
+  total         Decimal           @default(0) @db.Decimal(16, 2)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CalculationItem[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("calculations")
+}
+
+/// Hisob-kitob qatori. Narx va nom "snapshot" sifatida saqlanadi —
+/// keyin mahsulot narxi o'zgarsa yoki o'chirilsa ham eski hisob o'zgarmaydi.
+model CalculationItem {
+  id            String   @id @default(cuid())
+  calculationId String
+  productId     String?
+  nameUz        String
+  nameRu        String
+  size          String?
+  unit          Unit
+  unitPrice     Decimal  @db.Decimal(14, 2)
+  quantity      Decimal  @db.Decimal(14, 3)
+  lineTotal     Decimal  @db.Decimal(16, 2)
+  sortOrder     Int      @default(0)
+
+  calculation Calculation @relation(fields: [calculationId], references: [id], onDelete: Cascade)
+  product     Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([calculationId])
+  @@index([productId])
+  @@map("calculation_items")
+}
+
+// ─────────────────────────── AUDIT ───────────────────────────
+
+/// Kim, qachon, nimani o'zgartirdi — admin nazorati uchun.
+model AuditLog {
+  id        String      @id @default(cuid())
+  userId    String?
+  action    AuditAction
+  entity    String // "Product", "Category", "User", "Calculation"
+  entityId  String?
+  /// O'zgarish tafsiloti: { before, after } yoki boshqa ma'lumot
+  meta      Json?
+  createdAt DateTime    @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
