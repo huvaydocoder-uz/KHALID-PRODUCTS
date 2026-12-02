@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireUser } from "@/lib/dal";
+import { currentUserHasPassword, requireUser } from "@/lib/dal";
 import { getDictionary } from "@/lib/i18n";
 import { getMyStats } from "@/lib/data/calculations";
 import { formatNumber } from "@/lib/calc";
@@ -8,12 +8,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { CalculationsTable } from "@/components/cabinet/calculations-table";
 import { EmptyState } from "@/components/cabinet/empty-state";
 import { ProfileForm } from "@/components/cabinet/profile-form";
+import { ChangePasswordForm } from "@/components/cabinet/change-password-form";
 
 export const metadata: Metadata = { title: "Kabinet / Кабинет" };
 
 export default async function CabinetPage({ searchParams }: PageProps<"/cabinet">) {
   const [user, { t }, sp] = await Promise.all([requireUser(), getDictionary(), searchParams]);
-  const stats = await getMyStats(user);
+  const [stats, hasPassword] = await Promise.all([getMyStats(user), currentUserHasPassword(user.id)]);
 
   const cards = [
     { label: t.cabinet.statsTotal, value: formatNumber(stats.total) },
@@ -67,6 +68,10 @@ export default async function CabinetPage({ searchParams }: PageProps<"/cabinet"
             initial={{ name: user.name ?? "", phone: user.phone ?? "", email: user.email }}
             t={{ auth: t.auth, cabinet: t.cabinet, errors: t.errors }}
           />
+          <div className="mt-2 grid gap-3 border-t pt-4">
+            <h2 className="text-lg font-semibold">{t.cabinet.changePassword}</h2>
+            <ChangePasswordForm hasPassword={hasPassword} t={{ cabinet: t.cabinet, errors: t.errors }} />
+          </div>
         </section>
       </div>
     </main>

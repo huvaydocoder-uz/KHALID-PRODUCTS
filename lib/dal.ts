@@ -60,3 +60,9 @@ export async function getSessionAccountStatus(): Promise<"pending" | "blocked" |
   if (!user || user.isActive) return null;
   return user.approvedAt ? "blocked" : "pending";
 }
+
+/** Foydalanuvchida parol bormi (Google orqali kirganlarda bo'lmasligi mumkin). */
+export async function currentUserHasPassword(userId: string): Promise<boolean> {
+  const row = await db.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+  return Boolean(row?.passwordHash);
+}

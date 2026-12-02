@@ -6,6 +6,7 @@ import { Ban, Check, ShieldCheck, ShieldOff, Trash2, UserCheck, X } from "lucide
 import { deleteUser, rejectPendingUser, setUserActive, setUserRole } from "@/actions/users";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
+import { SetPasswordDialog } from "@/components/admin/set-password-dialog";
 
 type Props = {
   user: {
@@ -64,6 +65,7 @@ export function UserActions({ user, isSelf, t }: Props) {
 
   return (
     <div className="flex flex-wrap justify-end gap-1">
+      <SetPasswordDialog user={user} t={t} />
       <Button
         variant="outline"
         size="sm"

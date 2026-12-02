@@ -6,7 +6,14 @@ import { db } from "@/lib/db";
 import { signIn, signOut } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/dal";
 import { logAudit } from "@/lib/audit";
-import { loginSchema, profileSchema, registerSchema, safeRedirect } from "@/lib/validations/auth";
+import {
+  adminSetPasswordSchema,
+  changePasswordSchema,
+  loginSchema,
+  profileSchema,
+  registerSchema,
+  safeRedirect,
+} from "@/lib/validations/auth";
 import { refresh } from "next/cache";
 import type { ErrorKey } from "@/lib/i18n/dictionaries";
 import { getAdminOrNull } from "@/lib/action-utils";
@@ -225,5 +232,53 @@ export async function deleteUser(input: { id: string }): Promise<AuthFormState> 
     meta: { email: target.email, role: target.role, calculationsDeleted: target._count.calculations },
   });
   refresh();
+  return { ok: true };
+}
+
+// ═══════════════ PAROL ═══════════════
+
+/**
+ * ADMIN: foydalanuvchiga yangi parol berish ("parolni unutdim" holati).
+ * O'z parolini admin kabinet orqali o'zgartiradi. Parol audit'ga YOZILMAYDI.
+ */
+export async function adminSetPassword(input: { id: string; password: string }): Promise<AuthFormState> {
+  // 1) Zod
+  const parsed = adminSetPasswordSchema.safeParse(input);
+  if (!parsed.success) return { error: (parsed.error.issues[0]?.message as ErrorKey) ?? "validation" };
+  // 2) Huquq
+  const admin = await getAdminOrNull();
+  if (!admin) return { error: "forbidden" };
+  if (parsed.data.id === admin.id) return { error: "selfAction" };
+  // 3) Baza
+  const target = await db.user.findUnique({ where: { id: parsed.data.id }, select: { id: true, email: true } });
+  if (!target) return { error: "notFound" };
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  await db.user.update({ where: { id: target.id }, data: { passwordHash } });
+  await logAudit({ userId: admin.id, action: "UPDATE", entity: "User", entityId: target.id, meta: { email: target.email, field: "password", by: "admin" } });
+  return { ok: true };
+}
+
+/** Foydalanuvchi o'z parolini o'zgartiradi (kabinet). */
+export async function changeOwnPassword(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  // 1) Zod
+  const parsed = changePasswordSchema.safeParse({
+    current: str(formData, "current"),
+    password: str(formData, "password"),
+    confirm: str(formData, "confirm"),
+  });
+  if (!parsed.success) return { fieldErrors: toFieldErrors(parsed.error.issues) };
+  // 2) Huquq: faqat o'zi
+  const user = await getCurrentUser();
+  if (!user) return { error: "loginRequired" };
+  // 3) Baza
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
+  if (row?.passwordHash) {
+    const ok = await bcrypt.compare(parsed.data.current, row.passwordHash);
+    if (!ok) return { fieldErrors: { current: "currentPasswordWrong" } };
+  }
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  await db.user.update({ where: { id: user.id }, data: { passwordHash } });
+  await logAudit({ userId: user.id, action: "UPDATE", entity: "User", entityId: user.id, meta: { field: "password", by: "self" } });
   return { ok: true };
 }

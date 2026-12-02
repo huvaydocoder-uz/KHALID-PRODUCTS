@@ -65,6 +65,9 @@ npm run make-admin -- rahbar@gmail.com
 - Yangi foydalanuvchi sukut bo'yicha `isActive = false`, `approvedAt = null` ("kutmoqda").
 - Admin: **Boshqaruv → "Tasdiqlash kutmoqda"** kartasi → **Tasdiqlash** yoki **Rad etish** (hisob o'chiriladi).
 - Bloklangan (avval tasdiqlangan) va tasdiqlanmagan hisoblar kirish sahifasida turli xabar ko'radi.
+- **Parolni unutdi:** Admin → Foydalanuvchilar → **Yangi parol** (tasodifiy yaratish + nusxalash) → foydalanuvchiga telefon orqali ayting.
+- Foydalanuvchi o'z parolini **Kabinet → Parolni o'zgartirish** bo'limida o'zgartiradi (joriy parol talab qilinadi).
+- Admin o'chirishi: Foydalanuvchilar → **O'chirish** (uning hisob-kitoblari ham o'chadi; tarix kerak bo'lsa — bloklang).
 
 ## 6.1. Shaxsiy kabinet (`/cabinet`)
 
