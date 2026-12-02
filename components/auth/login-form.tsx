@@ -32,6 +32,7 @@ export function LoginForm({ t, callbackUrl }: Props) {
       <FormField
         name="password"
         type="password"
+        toggleLabels={{ show: t.auth.showPassword, hide: t.auth.hidePassword }}
         label={t.auth.password}
         autoComplete="current-password"
         error={err(state.fieldErrors?.password)}

@@ -9,7 +9,7 @@ import { FormField, FormAlert } from "@/components/auth/form-field";
 
 type Props = {
   hasPassword: boolean;
-  t: Pick<Dictionary, "cabinet" | "errors">;
+  t: Pick<Dictionary, "cabinet" | "errors" | "auth">;
 };
 
 export function ChangePasswordForm({ hasPassword, t }: Props) {
@@ -32,6 +32,7 @@ export function ChangePasswordForm({ hasPassword, t }: Props) {
         <FormField
           name="current"
           type="password"
+          toggleLabels={{ show: t.auth.showPassword, hide: t.auth.hidePassword }}
           label={t.cabinet.currentPassword}
           autoComplete="current-password"
           error={err(fe.current)}
@@ -43,10 +44,11 @@ export function ChangePasswordForm({ hasPassword, t }: Props) {
           <p className="text-xs text-muted-foreground">{t.cabinet.noPasswordYet}</p>
         </>
       )}
-      <FormField name="password" type="password" label={t.cabinet.newPassword} autoComplete="new-password" error={err(fe.password)} required />
+      <FormField name="password" type="password" toggleLabels={{ show: t.auth.showPassword, hide: t.auth.hidePassword }} label={t.cabinet.newPassword} autoComplete="new-password" error={err(fe.password)} required />
       <FormField
         name="confirm"
         type="password"
+        toggleLabels={{ show: t.auth.showPassword, hide: t.auth.hidePassword }}
         label={t.cabinet.confirmNewPassword}
         autoComplete="new-password"
         error={err(fe.confirm)}

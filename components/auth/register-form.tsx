@@ -51,8 +51,8 @@ export function RegisterForm({ t }: { t: Pick<Dictionary, "auth" | "errors"> }) 
         defaultValue={state.values?.phone}
         error={err(fe.phone)}
       />
-      <FormField name="password" type="password" label={t.auth.password} autoComplete="new-password" error={err(fe.password)} required />
-      <FormField name="confirm" type="password" label={t.auth.confirmPassword} autoComplete="new-password" error={err(fe.confirm)} required />
+      <FormField name="password" type="password" toggleLabels={{ show: t.auth.showPassword, hide: t.auth.hidePassword }} label={t.auth.password} autoComplete="new-password" error={err(fe.password)} required />
+      <FormField name="confirm" type="password" toggleLabels={{ show: t.auth.showPassword, hide: t.auth.hidePassword }} label={t.auth.confirmPassword} autoComplete="new-password" error={err(fe.confirm)} required />
       <Button type="submit" size="lg" className="h-11 text-base" disabled={pending}>
         {pending ? "…" : t.auth.registerButton}
       </Button>

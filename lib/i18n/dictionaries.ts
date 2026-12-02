@@ -301,6 +301,8 @@ const uz = {
     pendingTitle: "Arizangiz qabul qilindi",
     pendingText: "Administrator hisobingizni tasdiqlagach, shu email va parol bilan kira olasiz. Tezlashtirish uchun kompaniyaga qo'ng'iroq qiling.",
     toLogin: "Kirish sahifasiga",
+    showPassword: "Parolni ko'rsatish",
+    hidePassword: "Parolni yashirish",
   },
   errors: {
     generic: "Xatolik yuz berdi. Qaytadan urinib ko'ring.",
@@ -635,6 +637,8 @@ const ru: Dictionary = {
     pendingTitle: "Заявка принята",
     pendingText: "После подтверждения администратором вы сможете войти с этим email и паролем. Чтобы ускорить, позвоните в компанию.",
     toLogin: "На страницу входа",
+    showPassword: "Показать пароль",
+    hidePassword: "Скрыть пароль",
   },
   errors: {
     generic: "Произошла ошибка. Попробуйте ещё раз.",

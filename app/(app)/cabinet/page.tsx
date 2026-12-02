@@ -70,7 +70,7 @@ export default async function CabinetPage({ searchParams }: PageProps<"/cabinet"
           />
           <div className="mt-2 grid gap-3 border-t pt-4">
             <h2 className="text-lg font-semibold">{t.cabinet.changePassword}</h2>
-            <ChangePasswordForm hasPassword={hasPassword} t={{ cabinet: t.cabinet, errors: t.errors }} />
+            <ChangePasswordForm hasPassword={hasPassword} t={{ cabinet: t.cabinet, errors: t.errors, auth: t.auth }} />
           </div>
         </section>
       </div>
