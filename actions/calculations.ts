@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser, type CurrentUser } from "@/lib/dal";
 import { logAudit } from "@/lib/audit";
-import { lineTotal, roundMoney } from "@/lib/calc";
+import { getUsdRate } from "@/lib/rates";
+import { priceLine, sumLines, type PriceOverride } from "@/lib/pricing";
 import type { ErrorKey } from "@/lib/i18n/dictionaries";
 import {
   deleteCalculationSchema,
@@ -47,34 +48,53 @@ export async function saveCalculation(
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "loginRequired" };
 
-  // 3) Baza: narx va nomlar faqat bazadan
+  // 3) Baza: katalog narxi, nomlar va KURS faqat serverda olinadi (brauzerdagi qiymatlarga ishonilmaydi)
   const { items, customerName, customerPhone, note, locale } = parsed.data;
   const merged = new Map<string, number>();
-  for (const it of items) merged.set(it.productId, (merged.get(it.productId) ?? 0) + it.quantity);
+  const overrides = new Map<string, PriceOverride>();
+  for (const it of items) {
+    merged.set(it.productId, (merged.get(it.productId) ?? 0) + it.quantity);
+    // Narxni o'zgartirish huquqi bo'lmasa — yuborilgan narx jimgina e'tiborsiz qoldiriladi
+    if (it.priceOverride && user.canEditPrices) overrides.set(it.productId, it.priceOverride);
+  }
 
-  const products = await db.product.findMany({
-    where: { id: { in: [...merged.keys()] } },
-    select: { id: true, nameUz: true, nameRu: true, size: true, unit: true, price: true, sortOrder: true, category: { select: { sortOrder: true } } },
-    orderBy: [{ category: { sortOrder: "asc" } }, { sortOrder: "asc" }],
-  });
+  const [products, rateInfo] = await Promise.all([
+    db.product.findMany({
+      where: { id: { in: [...merged.keys()] } },
+      select: {
+        id: true, nameUz: true, nameRu: true, size: true, unit: true, price: true, priceCurrency: true,
+        sortOrder: true, category: { select: { sortOrder: true } },
+      },
+      orderBy: [{ category: { sortOrder: "asc" } }, { sortOrder: "asc" }],
+    }),
+    getUsdRate(),
+  ]);
   if (products.length === 0) return { ok: false, error: "emptyItems" };
+  const rate = rateInfo?.rate ?? null;
 
   const rows = products.map((p, i) => {
     const quantity = Math.round(merged.get(p.id)! * 1000) / 1000;
-    const unitPrice = Number(p.price);
+    const priced = priceLine({ price: Number(p.price), priceCurrency: p.priceCurrency }, quantity, rate, overrides.get(p.id));
     return {
       productId: p.id,
       nameUz: p.nameUz,
       nameRu: p.nameRu,
       size: p.size,
       unit: p.unit,
-      unitPrice,
       quantity,
-      lineTotal: unitPrice > 0 ? lineTotal(quantity, unitPrice) : 0,
+      unitPrice: priced.unitUzs ?? 0,
+      lineTotal: priced.sumUzs ?? 0,
+      unitPriceUsd: priced.unitUsd,
+      lineTotalUsd: priced.sumUsd,
+      priceOverridden: priced.overridden,
+      basePrice: priced.baseUzs,
+      priceCurrency: priced.currency,
       sortOrder: i,
     };
   });
-  const total = roundMoney(rows.reduce((s, r) => s + r.lineTotal, 0));
+  const totals = sumLines(rows.map((r) => ({ sumUzs: r.lineTotal, sumUsd: r.lineTotalUsd })));
+  const total = totals.uzs;
+  const overriddenCount = rows.filter((r) => r.priceOverridden).length;
 
   const calc = await db.calculation.create({
     data: {
@@ -84,6 +104,9 @@ export async function saveCalculation(
       note,
       locale: locale === "ru" ? "RU" : "UZ",
       total,
+      totalUsd: rate ? totals.usd : null,
+      usdRate: rate,
+      rateDate: rateInfo ? new Date(rateInfo.date) : null,
       items: { create: rows },
     },
     select: { id: true, number: true },
@@ -93,7 +116,7 @@ export async function saveCalculation(
     action: "CREATE",
     entity: "Calculation",
     entityId: calc.id,
-    meta: { number: calc.number, items: rows.length, total },
+    meta: { number: calc.number, items: rows.length, total, totalUsd: rate ? totals.usd : null, usdRate: rate, overriddenCount },
   });
   return { ok: true, data: calc };
 }

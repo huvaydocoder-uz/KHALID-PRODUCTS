@@ -2,8 +2,8 @@
 
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { Ban, Check, ShieldCheck, ShieldOff, Trash2, UserCheck, X } from "lucide-react";
-import { deleteUser, rejectPendingUser, setUserActive, setUserRole } from "@/actions/users";
+import { Ban, BadgeDollarSign, Check, ShieldCheck, ShieldOff, Trash2, UserCheck, X } from "lucide-react";
+import { deleteUser, rejectPendingUser, setUserActive, setUserPricePermission, setUserRole } from "@/actions/users";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
 import { SetPasswordDialog } from "@/components/admin/set-password-dialog";
@@ -17,6 +17,7 @@ type Props = {
     isActive: boolean;
     status: "active" | "blocked" | "pending";
     calculations: number;
+    canEditPrices: boolean;
   };
   isSelf: boolean;
   t: Pick<Dictionary, "admin" | "errors">;
@@ -66,6 +67,21 @@ export function UserActions({ user, isSelf, t }: Props) {
   return (
     <div className="flex flex-wrap justify-end gap-1">
       <SetPasswordDialog user={user} t={t} />
+      {/* Admin'da narx huquqi doim bor — tugma faqat oddiy foydalanuvchilarga */}
+      {user.role === "USER" && (
+        <Button
+          variant={user.canEditPrices ? "secondary" : "outline"}
+          size="sm"
+          disabled={pending}
+          title={t.admin.pricePermissionHint}
+          onClick={() =>
+            run(() => setUserPricePermission({ id: user.id, allow: !user.canEditPrices }), t.admin.saved)
+          }
+        >
+          <BadgeDollarSign />
+          {user.canEditPrices ? t.admin.revokePriceEdit : t.admin.grantPriceEdit}
+        </Button>
+      )}
       <Button
         variant="outline"
         size="sm"

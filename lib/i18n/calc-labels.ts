@@ -24,13 +24,16 @@ export function excelLabelsFrom(L: CalcLabels): ExcelLabels {
     colSize: L.calc.colSize,
     colUnit: L.calc.colUnit,
     colQty: L.calc.colQty,
-    colPrice: L.calc.colPrice,
-    colSum: L.calc.colSum,
+    colPriceUsd: L.calc.colPriceUsd,
+    colPriceUzs: L.calc.colPriceUzs,
+    colSumUsd: L.calc.colSumUsd,
+    colSumUzs: L.calc.colSumUzs,
     grandTotal: L.calc.grandTotal,
     note: L.calc.excelNote,
-    currency: L.currency,
     noPrice: L.calc.noPrice,
     excelPhone: L.calc.excelPhone,
+    rateLine: L.calc.excelRateLine,
+    overriddenNote: L.calc.overriddenNote,
   };
 }
 

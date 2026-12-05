@@ -59,6 +59,208 @@ npm run make-admin -- rahbar@gmail.com
 - Narx 0 bo'lgan mahsulot kalkulyatorda "kelishiladi" deb ko'rinadi va summaga qo'shilmaydi.
 - Ochiq katalog serverda keshlanadi (`lib/catalog.ts`, tag: `catalog`); admin o'zgartirganda kesh yangilanadi.
 
+## 5.1. Valyuta: dollar ($) va so'm
+
+- Har bir mahsulot narxi **so'mda yoki dollarda** kiritiladi (Admin → Mahsulotlar: narx yonidagi `so'm / # Khalid Metall — narx kalkulyatori (PWA)
+
+Metall mahsulotlari narxini tezkor hisoblash, Excel'ga chiqarish va katalogni boshqarish tizimi.
+**Stack:** Next.js 16 (App Router) · TypeScript · Tailwind 4 + shadcn/ui · Prisma 7 + PostgreSQL · Auth.js v5 · Zod.
+
+## 1. Ishga tushirish (lokal)
+
+```bash
+npm install            # prisma generate avtomatik ishlaydi
+cp .env.example .env   # va qiymatlarni to'ldiring (pastga qarang)
+npx prisma migrate deploy
+npx prisma db seed     # birinchi admin + katalog (11 bo'lim, 151 mahsulot, narxlar 0)
+npm run dev            # http://localhost:3000
+```
+
+Lokal baza yo'q bo'lsa: `npx prisma dev -n khalid -d` buyrug'i Postgres'ni lokal ishga tushiradi va
+ulanish manzilini chiqaradi. Shu manzilni `.env` dagi `DATABASE_URL` ga qo'ying.
+
+## 2. `.env` o'zgaruvchilari
+
+| O'zgaruvchi | Majburiy | Izoh |
+|---|---|---|
+| `DATABASE_URL` | ✅ | Ilova uchun **pooled** ulanish (Neon: host'da `-pooler`) |
+| `DIRECT_URL` | production'da ✅ | Migratsiyalar uchun **to'g'ridan-to'g'ri** ulanish (lokal Postgres'da shart emas) |
+| `AUTH_SECRET` | ✅ | `npx auth secret` bilan yarating |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | ixtiyoriy | Bo'lmasa "Google orqali kirish" tugmasi ko'rinmaydi |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | seed uchun | Birinchi admin (parol kamida 8 belgi) |
+
+Google OAuth redirect URI: `https://SIZNING-DOMEN/api/auth/callback/google`
+(lokal: `http://localhost:3000/api/auth/callback/google`).
+
+## 3. Migratsiyalar
+
+Bazadagi har qanday o'zgarish faqat migratsiya orqali:
+
+```bash
+# schema.prisma ni o'zgartirgandan keyin (dev):
+npm run db:migrate -- --name qisqa_nom
+# production / Vercel:
+npm run db:deploy
+```
+
+## 4. Birinchi adminni yaratish
+
+**A usul — seed:** `.env` ga `SEED_ADMIN_EMAIL` va `SEED_ADMIN_PASSWORD` yozing, so'ng `npx prisma db seed`.
+Foydalanuvchi mavjud bo'lsa, faqat roli ADMIN qilinadi (parol o'zgarmaydi).
+
+**B usul — mavjud foydalanuvchini ko'tarish** (masalan, Google orqali kirgan rahbar):
+
+```bash
+npm run make-admin -- rahbar@gmail.com
+```
+
+## 5. Katalog va narxlar
+
+- Boshlang'ich katalog: `prisma/catalog-data.ts` (rahbar bergan qoldiq ro'yxati + khalidmetall.uz bo'limlari).
+  Seed faqat bo'sh bazada ishlaydi. Yetishmayotgan mahsulotlarni qo'shish: `SEED_FORCE=1 npx prisma db seed`
+  (mavjud mahsulotlar va narxlar o'zgarmaydi).
+- Narx 0 bo'lgan mahsulot kalkulyatorda "kelishiladi" deb ko'rinadi va summaga qo'shilmaydi.
+- Ochiq katalog serverda keshlanadi (`lib/catalog.ts`, tag: `catalog`); admin o'zgartirganda kesh yangilanadi.
+
+).
+  Zavoddan dollarda olinadigan mahsulotlarga `# Khalid Metall — narx kalkulyatori (PWA)
+
+Metall mahsulotlari narxini tezkor hisoblash, Excel'ga chiqarish va katalogni boshqarish tizimi.
+**Stack:** Next.js 16 (App Router) · TypeScript · Tailwind 4 + shadcn/ui · Prisma 7 + PostgreSQL · Auth.js v5 · Zod.
+
+## 1. Ishga tushirish (lokal)
+
+```bash
+npm install            # prisma generate avtomatik ishlaydi
+cp .env.example .env   # va qiymatlarni to'ldiring (pastga qarang)
+npx prisma migrate deploy
+npx prisma db seed     # birinchi admin + katalog (11 bo'lim, 151 mahsulot, narxlar 0)
+npm run dev            # http://localhost:3000
+```
+
+Lokal baza yo'q bo'lsa: `npx prisma dev -n khalid -d` buyrug'i Postgres'ni lokal ishga tushiradi va
+ulanish manzilini chiqaradi. Shu manzilni `.env` dagi `DATABASE_URL` ga qo'ying.
+
+## 2. `.env` o'zgaruvchilari
+
+| O'zgaruvchi | Majburiy | Izoh |
+|---|---|---|
+| `DATABASE_URL` | ✅ | Ilova uchun **pooled** ulanish (Neon: host'da `-pooler`) |
+| `DIRECT_URL` | production'da ✅ | Migratsiyalar uchun **to'g'ridan-to'g'ri** ulanish (lokal Postgres'da shart emas) |
+| `AUTH_SECRET` | ✅ | `npx auth secret` bilan yarating |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | ixtiyoriy | Bo'lmasa "Google orqali kirish" tugmasi ko'rinmaydi |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | seed uchun | Birinchi admin (parol kamida 8 belgi) |
+
+Google OAuth redirect URI: `https://SIZNING-DOMEN/api/auth/callback/google`
+(lokal: `http://localhost:3000/api/auth/callback/google`).
+
+## 3. Migratsiyalar
+
+Bazadagi har qanday o'zgarish faqat migratsiya orqali:
+
+```bash
+# schema.prisma ni o'zgartirgandan keyin (dev):
+npm run db:migrate -- --name qisqa_nom
+# production / Vercel:
+npm run db:deploy
+```
+
+## 4. Birinchi adminni yaratish
+
+**A usul — seed:** `.env` ga `SEED_ADMIN_EMAIL` va `SEED_ADMIN_PASSWORD` yozing, so'ng `npx prisma db seed`.
+Foydalanuvchi mavjud bo'lsa, faqat roli ADMIN qilinadi (parol o'zgarmaydi).
+
+**B usul — mavjud foydalanuvchini ko'tarish** (masalan, Google orqali kirgan rahbar):
+
+```bash
+npm run make-admin -- rahbar@gmail.com
+```
+
+## 5. Katalog va narxlar
+
+- Boshlang'ich katalog: `prisma/catalog-data.ts` (rahbar bergan qoldiq ro'yxati + khalidmetall.uz bo'limlari).
+  Seed faqat bo'sh bazada ishlaydi. Yetishmayotgan mahsulotlarni qo'shish: `SEED_FORCE=1 npx prisma db seed`
+  (mavjud mahsulotlar va narxlar o'zgarmaydi).
+- Narx 0 bo'lgan mahsulot kalkulyatorda "kelishiladi" deb ko'rinadi va summaga qo'shilmaydi.
+- Ochiq katalog serverda keshlanadi (`lib/catalog.ts`, tag: `catalog`); admin o'zgartirganda kesh yangilanadi.
+
+ ni tanlang.
+- Ikkinchi valyuta **O'zbekiston Markaziy banki (cbu.uz) rasmiy kursi** bo'yicha avtomatik hisoblanadi.
+  Kurs serverda 1 soat keshlanadi va `exchange_rates` jadvaliga yoziladi; CBU vaqtincha javob bermasa —
+  oxirgi saqlangan kurs ishlatiladi (kalkulyatorda ⚠ belgisi bilan).
+- Kalkulyatorda `so'm | # Khalid Metall — narx kalkulyatori (PWA)
+
+Metall mahsulotlari narxini tezkor hisoblash, Excel'ga chiqarish va katalogni boshqarish tizimi.
+**Stack:** Next.js 16 (App Router) · TypeScript · Tailwind 4 + shadcn/ui · Prisma 7 + PostgreSQL · Auth.js v5 · Zod.
+
+## 1. Ishga tushirish (lokal)
+
+```bash
+npm install            # prisma generate avtomatik ishlaydi
+cp .env.example .env   # va qiymatlarni to'ldiring (pastga qarang)
+npx prisma migrate deploy
+npx prisma db seed     # birinchi admin + katalog (11 bo'lim, 151 mahsulot, narxlar 0)
+npm run dev            # http://localhost:3000
+```
+
+Lokal baza yo'q bo'lsa: `npx prisma dev -n khalid -d` buyrug'i Postgres'ni lokal ishga tushiradi va
+ulanish manzilini chiqaradi. Shu manzilni `.env` dagi `DATABASE_URL` ga qo'ying.
+
+## 2. `.env` o'zgaruvchilari
+
+| O'zgaruvchi | Majburiy | Izoh |
+|---|---|---|
+| `DATABASE_URL` | ✅ | Ilova uchun **pooled** ulanish (Neon: host'da `-pooler`) |
+| `DIRECT_URL` | production'da ✅ | Migratsiyalar uchun **to'g'ridan-to'g'ri** ulanish (lokal Postgres'da shart emas) |
+| `AUTH_SECRET` | ✅ | `npx auth secret` bilan yarating |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | ixtiyoriy | Bo'lmasa "Google orqali kirish" tugmasi ko'rinmaydi |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | seed uchun | Birinchi admin (parol kamida 8 belgi) |
+
+Google OAuth redirect URI: `https://SIZNING-DOMEN/api/auth/callback/google`
+(lokal: `http://localhost:3000/api/auth/callback/google`).
+
+## 3. Migratsiyalar
+
+Bazadagi har qanday o'zgarish faqat migratsiya orqali:
+
+```bash
+# schema.prisma ni o'zgartirgandan keyin (dev):
+npm run db:migrate -- --name qisqa_nom
+# production / Vercel:
+npm run db:deploy
+```
+
+## 4. Birinchi adminni yaratish
+
+**A usul — seed:** `.env` ga `SEED_ADMIN_EMAIL` va `SEED_ADMIN_PASSWORD` yozing, so'ng `npx prisma db seed`.
+Foydalanuvchi mavjud bo'lsa, faqat roli ADMIN qilinadi (parol o'zgarmaydi).
+
+**B usul — mavjud foydalanuvchini ko'tarish** (masalan, Google orqali kirgan rahbar):
+
+```bash
+npm run make-admin -- rahbar@gmail.com
+```
+
+## 5. Katalog va narxlar
+
+- Boshlang'ich katalog: `prisma/catalog-data.ts` (rahbar bergan qoldiq ro'yxati + khalidmetall.uz bo'limlari).
+  Seed faqat bo'sh bazada ishlaydi. Yetishmayotgan mahsulotlarni qo'shish: `SEED_FORCE=1 npx prisma db seed`
+  (mavjud mahsulotlar va narxlar o'zgarmaydi).
+- Narx 0 bo'lgan mahsulot kalkulyatorda "kelishiladi" deb ko'rinadi va summaga qo'shilmaydi.
+- Ochiq katalog serverda keshlanadi (`lib/catalog.ts`, tag: `catalog`); admin o'zgartirganda kesh yangilanadi.
+
+ almashtirgichi bor; jami summa doim ikkala valyutada ko'rinadi.
+- **Excel**: narx va summa ikkala valyutada + MB kursi alohida katakda (I4). Summa asl valyutada hisoblanadi,
+  ikkinchisi kurs orqali — Excel'dagi natija ilovadagi bilan tiyinigacha bir xil.
+- Saqlangan hisob-kitob **o'sha kungi kurs** bilan saqlanadi va keyin o'zgarmaydi.
+
+### Narxni joyida o'zgartirish (mijozga qarab)
+- Admin → Foydalanuvchilar → **"Narxni o'zgartirishga ruxsat berish"**. Admin'da bu huquq doim bor.
+- Ruxsati borlar kalkulyatorda narx katagiga mijoz uchun narx yozadi (so'm yoki $ da); o'zgartirilgan narx
+  sariq rangda va `*` bilan belgilanadi, ↺ — asl narxga qaytarish.
+- Saqlashda **server huquqni qayta tekshiradi**: ruxsati yo'q foydalanuvchi yuborgan narx e'tiborsiz qoldiriladi.
+  Hisobda asl katalog narxi ham saqlanadi (nazorat uchun), Excel'da `*` va izoh chiqadi.
+
 ## 6. Ro'yxatdan o'tish va tasdiqlash
 
 - Har kim `/register` orqali (yoki Google bilan) ariza qoldira oladi, lekin **admin tasdiqlamaguncha kira olmaydi**.

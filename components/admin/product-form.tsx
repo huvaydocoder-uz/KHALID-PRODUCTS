@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { createProduct, updateProduct } from "@/actions/products";
 import type { FormResult } from "@/lib/action-utils";
 import type { ProductFormData } from "@/lib/data/admin";
 import type { Dictionary, ErrorKey } from "@/lib/i18n/dictionaries";
 import { UNITS } from "@/lib/validations/admin";
+import { convert, formatIn, type Currency } from "@/lib/currency";
+import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FormField, FormAlert } from "@/components/auth/form-field";
 import { Label } from "@/components/ui/label";
@@ -17,11 +19,13 @@ type Props = {
   categories: { id: string; name: string }[];
   defaultCategoryId?: string;
   t: Pick<Dictionary, "admin" | "units" | "errors">;
+  /** 1 USD = rate so'm (CBU). null — kurs yo'q. */
+  rate: number | null;
 };
 
 const selectCls = "h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base";
 
-export function ProductForm({ product, categories, defaultCategoryId, t }: Props) {
+export function ProductForm({ product, categories, defaultCategoryId, t, rate }: Props) {
   const action = product ? updateProduct : createProduct;
   const [state, formAction, pending] = useActionState<FormResult, FormData>(action, {});
   const v = (k: string, fallback: string | number | null | undefined) => state.values?.[k] ?? (fallback === null || fallback === undefined ? "" : String(fallback));
@@ -74,13 +78,12 @@ export function ProductForm({ product, categories, defaultCategoryId, t }: Props
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <FormField
-          name="price"
-          inputMode="decimal"
-          label={t.admin.price}
-          defaultValue={v("price", product?.price || "")}
+        <PriceWithCurrency
+          defaultPrice={v("price", product?.price || "")}
+          defaultCurrency={(state.values?.priceCurrency ?? product?.priceCurrency ?? "UZS") as Currency}
+          rate={rate}
           error={err("price")}
-          placeholder="0"
+          t={t}
         />
         <div className="grid gap-1.5">
           <FormField name="stock" inputMode="decimal" label={t.admin.stock} defaultValue={v("stock", product?.stock)} error={err("stock")} />
@@ -110,5 +113,59 @@ export function ProductForm({ product, categories, defaultCategoryId, t }: Props
         </Link>
       </div>
     </form>
+  );
+}
+
+/** Narx + valyuta (so'm / $) + boshqa valyutadagi ekvivalenti (MB kursi bo'yicha). */
+function PriceWithCurrency({
+  defaultPrice,
+  defaultCurrency,
+  rate,
+  error,
+  t,
+}: {
+  defaultPrice: string;
+  defaultCurrency: Currency;
+  rate: number | null;
+  error?: string;
+  t: Pick<Dictionary, "admin">;
+}) {
+  const [price, setPrice] = useState(defaultPrice);
+  const [currency, setCurrency] = useState<Currency>(defaultCurrency);
+  const amount = Number(price.replace(/\s/g, "").replace(",", "."));
+  const other: Currency = currency === "USD" ? "UZS" : "USD";
+  const converted = amount > 0 ? convert(amount, currency, other, rate) : null;
+
+  return (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor="f-price">{t.admin.price.replace(/\s*\(.*\)$/, "")}</Label>
+      <div className="flex">
+        <Input
+          id="f-price"
+          name="price"
+          inputMode="decimal"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+          placeholder="0"
+          aria-invalid={error ? true : undefined}
+          className="h-11 rounded-r-none text-base"
+        />
+        <select
+          name="priceCurrency"
+          value={currency}
+          onChange={(e) => setCurrency(e.target.value as Currency)}
+          aria-label={t.admin.currency}
+          className="h-11 rounded-r-lg border border-l-0 border-input bg-muted px-2 text-sm font-semibold"
+        >
+          <option value="UZS">{"so'm"}</option>
+          <option value="USD">$</option>
+        </select>
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <p className="text-xs text-muted-foreground">
+        {converted !== null ? <>≈ <b>{formatIn(converted, other, "so'm")}</b> · </> : null}
+        {currency === "USD" && !rate ? t.admin.rateMissing : t.admin.currencyHint}
+      </p>
+    </div>
   );
 }

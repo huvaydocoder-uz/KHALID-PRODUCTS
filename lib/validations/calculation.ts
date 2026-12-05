@@ -36,6 +36,13 @@ export const saveCalculationSchema = z.object({
       z.object({
         productId: id,
         quantity: z.number().positive().max(1_000_000_000).finite(),
+        /** Narxni joyida o'zgartirish — faqat ruxsati borlar uchun qabul qilinadi (server tekshiradi) */
+        priceOverride: z
+          .object({
+            amount: z.number().positive().max(1_000_000_000_000).finite(),
+            currency: z.enum(["UZS", "USD"]),
+          })
+          .optional(),
       })
     )
     .min(1, "emptyItems")

@@ -10,7 +10,16 @@ export function parseQty(raw: string | undefined | null): number | null {
 }
 
 /** Pul: 2 xonagacha yaxlitlash (float xatolarisiz). */
-export const roundMoney = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const roundMoney = (n: number) => roundTo(n, 2);
+
+/**
+ * Aniq yaxlitlash: 18126.705 → 18126.71 (oddiy Math.round(n*100) kompyuterda 18126.70 beradi,
+ * chunki 18126.705 aslida 18126.70499999… bo'lib saqlanadi). toPrecision(15) shu xatoni tozalaydi.
+ */
+export function roundTo(n: number, decimals: number): number {
+  const f = 10 ** decimals;
+  return Math.round(Number((n * f).toPrecision(15))) / f;
+}
 
 export const lineTotal = (qty: number, price: number) => roundMoney(qty * price);
 

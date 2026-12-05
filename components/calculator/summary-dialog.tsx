@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { AlertTriangle, ExternalLink, FileSpreadsheet, LogIn, Save } from "lucide-react";
 import { saveCalculation } from "@/actions/calculations";
 import type { CatalogProduct } from "@/lib/catalog";
-import { formatMoney, formatNumber } from "@/lib/calc";
+import { formatNumber } from "@/lib/calc";
+import { formatIn, type Currency, type RateInfo } from "@/lib/currency";
+import type { PricedLine, PriceOverride } from "@/lib/pricing";
 import { buildQuoteWorkbook, downloadBlob, quoteFilename } from "@/lib/excel";
 import { calcNumber, excelLabelsFrom, type BothCalcLabels } from "@/lib/i18n/calc-labels";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,19 +18,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-export type SummaryLine = { product: CatalogProduct; qty: number; sum: number };
+export type SummaryLine = PricedLine & { product: CatalogProduct; qty: number };
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   lines: SummaryLine[];
-  total: number;
+  totals: { uzs: number; usd: number };
+  display: Currency;
+  rate: RateInfo;
   locale: "uz" | "ru";
   labels: BothCalcLabels;
   canSave: boolean;
+  /** Qo'lda o'zgartirilgan narxlar — saqlashda serverga yuboriladi (server huquqni qayta tekshiradi) */
+  overrides: Record<string, PriceOverride>;
 };
 
-export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels, canSave }: Props) {
+export function SummaryDialog({ open, onOpenChange, lines, totals, display, rate, locale, labels, canSave, overrides }: Props) {
   const t = labels[locale];
   const [excelLang, setExcelLang] = useState<"uz" | "ru">(locale);
   const [customer, setCustomer] = useState("");
@@ -36,9 +42,11 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
   const [busy, setBusy] = useState(false);
   const [saving, startSaving] = useTransition();
   const [saved, setSaved] = useState<{ id: string; number: number; key: string } | null>(null);
+  const other: Currency = display === "USD" ? "UZS" : "USD";
+  const pick = (uzs: number | null, usd: number | null, c: Currency) => (c === "USD" ? usd : uzs);
 
-  // Ro'yxat o'zgarsa, "saqlandi" belgisi eskiradi
-  const linesKey = lines.map((l) => `${l.product.id}:${l.qty}`).join("|");
+  // Ro'yxat yoki narx o'zgarsa, "saqlandi" belgisi eskiradi
+  const linesKey = lines.map((l) => `${l.product.id}:${l.qty}:${l.unitUzs}`).join("|");
   const savedNow = saved && saved.key === linesKey ? saved : null;
 
   function save() {
@@ -47,7 +55,11 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
         customerName: customer,
         customerPhone: phone,
         locale,
-        items: lines.map((l) => ({ productId: l.product.id, quantity: l.qty })),
+        items: lines.map((l) => ({
+          productId: l.product.id,
+          quantity: l.qty,
+          ...(overrides[l.product.id] ? { priceOverride: overrides[l.product.id] } : {}),
+        })),
       });
       if (res.ok) {
         setSaved({ ...res.data, key: linesKey });
@@ -58,8 +70,9 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
     });
   }
 
-  const zeroPrice = lines.filter((l) => l.product.price <= 0).length;
+  const zeroPrice = lines.filter((l) => l.noPrice).length;
   const overStock = lines.some((l) => l.product.stock !== null && l.qty > l.product.stock);
+  const anyOverridden = lines.some((l) => l.overridden);
 
   async function download() {
     setBusy(true);
@@ -71,10 +84,17 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
           size: l.product.size ?? "",
           unit: L.units[l.product.unit],
           qty: l.qty,
-          price: l.product.price,
-          sum: l.sum,
+          priceUsd: l.unitUsd,
+          priceUzs: l.unitUzs,
+          sumUsd: l.sumUsd,
+          sumUzs: l.sumUzs,
+          noPrice: l.noPrice,
+          overridden: l.overridden,
+          currency: l.currency,
         })),
-        total,
+        totalUzs: totals.uzs,
+        totalUsd: totals.usd,
+        rate: rate ? { rate: rate.rate, date: rate.date } : null,
         customer: customer.trim() || undefined,
         customerPhone: phone.trim() || undefined,
         labels: excelLabelsFrom(L),
@@ -88,6 +108,8 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
       setBusy(false);
     }
   }
+
+  const curLabel = (c: Currency) => (c === "USD" ? "$" : t.currency);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -104,28 +126,44 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
                 <th className="w-8 text-left">{t.calc.colNo}</th>
                 <th className="text-left">{t.calc.colProduct}</th>
                 <th className="text-right">{t.calc.colQty}</th>
-                <th className="hidden text-right sm:table-cell">{t.calc.colPrice}</th>
-                <th className="text-right">{t.calc.colSum}</th>
+                <th className="hidden text-right sm:table-cell">
+                  {t.calc.colPrice}, {curLabel(display)}
+                </th>
+                <th className="text-right">
+                  {t.calc.colSum}, {curLabel(display)}
+                </th>
               </tr>
             </thead>
             <tbody>
               {lines.map((l, i) => {
                 const unit = t.units[l.product.unit];
                 const over = l.product.stock !== null && l.qty > l.product.stock;
+                const unitMain = pick(l.unitUzs, l.unitUsd, display);
+                const sumMain = pick(l.sumUzs, l.sumUsd, display);
+                const sumOther = pick(l.sumUzs, l.sumUsd, other);
                 return (
                   <tr key={l.product.id} className="border-b last:border-0 [&>td]:py-2">
                     <td className="text-muted-foreground">{i + 1}</td>
                     <td>
-                      {locale === "ru" ? l.product.nameRu : l.product.nameUz}{" "}
-                      <b className="whitespace-nowrap">{l.product.size}</b>
+                      {locale === "ru" ? l.product.nameRu : l.product.nameUz} <b className="whitespace-nowrap">{l.product.size}</b>
+                      {l.overridden && (
+                        <span className="ml-1 text-warning" title={t.calc.priceOverridden}>
+                          *
+                        </span>
+                      )}
                     </td>
                     <td className={cn("tabular text-right whitespace-nowrap", over && "text-warning")}>
                       {formatNumber(l.qty, 3)} {unit}
                     </td>
-                    <td className="tabular hidden text-right whitespace-nowrap sm:table-cell">
-                      {l.product.price > 0 ? formatNumber(l.product.price) : <i className="text-muted-foreground">{t.calc.noPrice}</i>}
+                    <td className={cn("tabular hidden text-right whitespace-nowrap sm:table-cell", l.overridden && "text-warning")}>
+                      {l.noPrice ? <i className="text-muted-foreground">{t.calc.noPrice}</i> : unitMain !== null ? formatNumber(unitMain) : "—"}
                     </td>
-                    <td className="tabular text-right font-semibold whitespace-nowrap">{l.product.price > 0 ? formatNumber(l.sum) : "—"}</td>
+                    <td className="tabular text-right whitespace-nowrap">
+                      <span className="font-semibold">{l.noPrice || sumMain === null ? "—" : formatNumber(sumMain)}</span>
+                      {!l.noPrice && sumOther !== null && (
+                        <span className="block text-[0.7rem] text-muted-foreground">≈ {formatIn(sumOther, other, t.currency)}</span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -134,7 +172,7 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
         </div>
 
         <div className="grid gap-3 px-5">
-          {(zeroPrice > 0 || overStock) && (
+          {(zeroPrice > 0 || overStock || anyOverridden) && (
             <div className="grid gap-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
               {zeroPrice > 0 && (
                 <p className="flex gap-2">
@@ -148,12 +186,26 @@ export function SummaryDialog({ open, onOpenChange, lines, total, locale, labels
                   {t.calc.stockWarning}
                 </p>
               )}
+              {anyOverridden && <p className="pl-6 text-xs">{t.calc.overriddenNote}</p>}
             </div>
           )}
 
-          <div className="metal-surface flex items-center justify-between rounded-lg border px-4 py-3">
-            <span className="font-semibold">{t.calc.grandTotal}</span>
-            <span className="metal-text tabular text-2xl font-black">{formatMoney(total, t.currency)}</span>
+          {/* Umumiy summa — ikkala valyutada */}
+          <div className="metal-surface grid gap-1 rounded-lg border px-4 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-semibold">{t.calc.grandTotal}</span>
+              <span className="metal-text tabular text-2xl font-black">
+                {formatIn(display === "USD" ? totals.usd : totals.uzs, display, t.currency)}
+              </span>
+            </div>
+            {rate && (
+              <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+                <span className="tabular text-xs">
+                  {t.calc.rateLine.replace("{rate}", formatNumber(rate.rate)).replace("{date}", rate.date.split("-").reverse().join("."))}
+                </span>
+                <span className="tabular font-semibold">≈ {formatIn(display === "USD" ? totals.uzs : totals.usd, other, t.currency)}</span>
+              </div>
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">

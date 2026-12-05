@@ -116,6 +116,9 @@ export async function getCalculationOr404(id: string, user: CurrentUser) {
     note: calc.note,
     locale: calc.locale,
     total: Number(calc.total),
+    totalUsd: calc.totalUsd === null ? null : Number(calc.totalUsd),
+    usdRate: calc.usdRate === null ? null : Number(calc.usdRate),
+    rateDate: calc.rateDate ? calc.rateDate.toISOString().slice(0, 10) : null,
     createdAt: calc.createdAt,
     updatedAt: calc.updatedAt,
     owner: calc.user,
@@ -130,6 +133,11 @@ export async function getCalculationOr404(id: string, user: CurrentUser) {
       unitPrice: Number(i.unitPrice),
       quantity: Number(i.quantity),
       lineTotal: Number(i.lineTotal),
+      unitPriceUsd: i.unitPriceUsd === null ? null : Number(i.unitPriceUsd),
+      lineTotalUsd: i.lineTotalUsd === null ? null : Number(i.lineTotalUsd),
+      priceOverridden: i.priceOverridden,
+      basePrice: i.basePrice === null ? null : Number(i.basePrice),
+      priceCurrency: i.priceCurrency,
     })),
   };
 }

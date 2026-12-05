@@ -13,7 +13,15 @@ function afterChange() {
   refresh();
 }
 
-const snapshot = (p: { price: unknown; stock: unknown; nameUz: string; size: string | null; isAvailable: boolean }) => ({
+const snapshot = (p: {
+  price: unknown;
+  priceCurrency?: string;
+  stock: unknown;
+  nameUz: string;
+  size: string | null;
+  isAvailable: boolean;
+}) => ({
+  priceCurrency: p.priceCurrency ?? "UZS",
   nameUz: p.nameUz,
   size: p.size,
   price: p.price === null ? null : Number(p.price),
@@ -70,7 +78,7 @@ export async function quickUpdateProduct(input: { id: string; field: string; val
   if (!admin) return { error: "forbidden" };
 
   const { id, field, value } = parsed.data;
-  const before = await db.product.findUnique({ where: { id }, select: { price: true, stock: true, isAvailable: true, nameUz: true, size: true } });
+  const before = await db.product.findUnique({ where: { id }, select: { price: true, priceCurrency: true, stock: true, isAvailable: true, nameUz: true, size: true } });
   if (!before) return { error: "notFound" };
 
   await db.product.update({ where: { id }, data: { [field]: value } });

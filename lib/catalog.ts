@@ -20,6 +20,8 @@ export type CatalogProduct = {
   size: string | null;
   unit: "METR" | "DONA" | "KG" | "TONNA" | "LIST" | "PACHKA" | "M2" | "KOMPLEKT";
   price: number;
+  /** price qaysi valyutada kiritilgan */
+  priceCurrency: "UZS" | "USD";
   stock: number | null;
   note: string | null;
   isAvailable: boolean;
@@ -46,7 +48,7 @@ export async function getCatalog(): Promise<Catalog> {
     orderBy: [{ category: { sortOrder: "asc" } }, { sortOrder: "asc" }, { nameUz: "asc" }],
     select: {
       id: true, categoryId: true, nameUz: true, nameRu: true, size: true, unit: true,
-      price: true, stock: true, note: true, isAvailable: true,
+      price: true, priceCurrency: true, stock: true, note: true, isAvailable: true,
     },
   });
 

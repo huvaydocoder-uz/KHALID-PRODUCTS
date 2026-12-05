@@ -35,6 +35,12 @@ enum Unit {
   KOMPLEKT // komplekt
 }
 
+/// Narx valyutasi: mahsulot narxi qaysi valyutada kiritilgan
+enum Currency {
+  UZS // so'm
+  USD // AQSH dollari (zavod narxi)
+}
+
 enum CalculationStatus {
   DRAFT // qoralama
   SENT // mijozga yuborilgan
@@ -68,6 +74,8 @@ model User {
   isActive      Boolean   @default(false)
   /// Admin tasdiqlagan vaqt. null + isActive=false → "kutmoqda"; qiymat bor + isActive=false → "bloklangan"
   approvedAt    DateTime?
+  /// Kalkulyatorda narxni joyida o'zgartirish huquqi (ADMIN'da doim bor)
+  canEditPrices Boolean   @default(false)
   locale        Locale    @default(UZ)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -155,6 +163,8 @@ model Product {
   unit        Unit     @default(METR)
   /// Birlik narxi, so'mda. Boshlang'ich qiymat 0 — keyin admin kiritadi.
   price       Decimal  @default(0) @db.Decimal(14, 2)
+  /// price qaysi valyutada: UZS (so'm) yoki USD. Ikkinchisi CBU kursi bo'yicha hisoblanadi.
+  priceCurrency Currency @default(UZS)
   /// Ombordagi qoldiq (birlik bo'yicha). null = noma'lum.
   stock       Decimal? @db.Decimal(14, 3)
   /// Izoh: "Samet", "1,5 pachka" va h.k.
@@ -188,6 +198,10 @@ model Calculation {
   locale        Locale            @default(UZ) // Excel qaysi tilda chiqarilgan
   /// Barcha qatorlar yig'indisi (serverda hisoblanadi)
   total         Decimal           @default(0) @db.Decimal(16, 2)
+  /// Saqlash paytidagi CBU kursi (1 USD = usdRate so'm) va sanasi — hisob keyin ham o'zgarmaydi
+  usdRate       Decimal?          @db.Decimal(14, 4)
+  rateDate      DateTime?         @db.Date
+  totalUsd      Decimal?          @db.Decimal(16, 2)
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
@@ -212,6 +226,14 @@ model CalculationItem {
   unitPrice     Decimal  @db.Decimal(14, 2)
   quantity      Decimal  @db.Decimal(14, 3)
   lineTotal     Decimal  @db.Decimal(16, 2)
+  /// USD ekvivalentlari (kurs bo'lsa)
+  unitPriceUsd  Decimal? @db.Decimal(14, 4)
+  lineTotalUsd  Decimal? @db.Decimal(16, 2)
+  /// Narx qo'lda o'zgartirilganmi va katalogdagi asl narx (so'mda) — nazorat uchun
+  priceOverridden Boolean  @default(false)
+  basePrice       Decimal? @db.Decimal(14, 2)
+  /// Narx qaysi valyutada belgilangan (summa shu valyutada hisoblangan, ikkinchisi — kurs bo'yicha)
+  priceCurrency   Currency @default(UZS)
   sortOrder     Int      @default(0)
 
   calculation Calculation @relation(fields: [calculationId], references: [id], onDelete: Cascade)
@@ -220,6 +242,22 @@ model CalculationItem {
   @@index([calculationId])
   @@index([productId])
   @@map("calculation_items")
+}
+
+// ─────────────────────────── VALYUTA KURSI ───────────────────────────
+
+/// O'zbekiston Markaziy banki (cbu.uz) kurslari tarixi. CBU vaqtincha ishlamasa — oxirgisi ishlatiladi.
+model ExchangeRate {
+  id        String   @id @default(cuid())
+  currency  String   @default("USD")
+  /// 1 birlik valyuta = rate so'm
+  rate      Decimal  @db.Decimal(14, 4)
+  /// CBU e'lon qilgan sana
+  date      DateTime @db.Date
+  fetchedAt DateTime @default(now())
+
+  @@unique([currency, date])
+  @@map("exchange_rates")
 }
 
 // ─────────────────────────── AUDIT ───────────────────────────

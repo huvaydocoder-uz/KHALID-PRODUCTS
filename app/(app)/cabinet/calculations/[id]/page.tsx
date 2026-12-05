@@ -6,6 +6,7 @@ import { getCalculationOr404 } from "@/lib/data/calculations";
 import { bothCalcLabels, calcNumber } from "@/lib/i18n/calc-labels";
 import { formatNumber } from "@/lib/calc";
 import { formatDateTime } from "@/lib/format-date";
+import { formatRateDate, formatUsd } from "@/lib/currency";
 import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/cabinet/status-badge";
 import { CalculationActions } from "@/components/cabinet/calculation-actions";
@@ -18,7 +19,8 @@ export default async function CalculationDetailPage({ params }: PageProps<"/cabi
   const [user, { locale, t }] = await Promise.all([requireUser(`/cabinet/calculations/${id}`), getDictionary()]);
   // Egasi yoki ADMIN bo'lmasa — 404
   const calc = await getCalculationOr404(id, user);
-  const zeroPrice = calc.items.filter((i) => i.unitPrice <= 0).length;
+  const zeroPrice = calc.items.filter((i) => i.unitPrice <= 0 && !i.unitPriceUsd).length;
+  const anyOverridden = calc.items.some((i) => i.priceOverridden);
 
   return (
     <main className="grid gap-5">
@@ -44,6 +46,12 @@ export default async function CalculationDetailPage({ params }: PageProps<"/cabi
           <div className="metal-text tabular text-2xl font-black">
             {formatNumber(calc.total)} {t.common.currency}
           </div>
+          {calc.totalUsd !== null && <div className="tabular text-sm font-semibold text-muted-foreground">{formatUsd(calc.totalUsd)}</div>}
+          {calc.usdRate && calc.rateDate && (
+            <div className="tabular text-[0.7rem] text-muted-foreground">
+              {t.cabinet.rateAtSave}: 1 $ = {formatNumber(calc.usdRate)} {t.common.currency} ({formatRateDate(calc.rateDate)})
+            </div>
+          )}
         </div>
       </header>
 
@@ -53,6 +61,9 @@ export default async function CalculationDetailPage({ params }: PageProps<"/cabi
           number: calc.number,
           status: calc.status,
           total: calc.total,
+          totalUsd: calc.totalUsd,
+          usdRate: calc.usdRate,
+          rateDate: calc.rateDate,
           createdAt: calc.createdAt.toISOString(),
           customerName: calc.customerName,
           customerPhone: calc.customerPhone,
@@ -72,6 +83,7 @@ export default async function CalculationDetailPage({ params }: PageProps<"/cabi
               <th className="text-right">{t.calc.colQty}</th>
               <th className="hidden text-right sm:table-cell">{t.calc.colPrice}</th>
               <th className="text-right">{t.calc.colSum}</th>
+              <th className="hidden text-right md:table-cell">{t.calc.colSumUsd}</th>
             </tr>
           </thead>
           <tbody>
@@ -80,6 +92,14 @@ export default async function CalculationDetailPage({ params }: PageProps<"/cabi
                 <td className="text-muted-foreground">{idx + 1}</td>
                 <td>
                   {locale === "ru" ? i.nameRu : i.nameUz} <b className="whitespace-nowrap">{i.size}</b>
+                  {i.priceOverridden && (
+                    <span
+                      className="ml-1 text-warning"
+                      title={`${t.calc.priceOverridden}${i.basePrice ? ` · ${t.calc.basePrice}: ${formatNumber(i.basePrice)}` : ""}`}
+                    >
+                      *
+                    </span>
+                  )}
                   {!i.productId && <span className="ml-2 text-xs text-warning">({t.cabinet.removedProduct})</span>}
                   <div className="text-xs text-muted-foreground sm:hidden">
                     {i.unitPrice > 0 ? `${formatNumber(i.unitPrice)} / ${t.units[i.unit]}` : t.calc.noPrice}
@@ -88,10 +108,14 @@ export default async function CalculationDetailPage({ params }: PageProps<"/cabi
                 <td className="tabular text-right whitespace-nowrap">
                   {formatNumber(i.quantity, 3)} {t.units[i.unit]}
                 </td>
-                <td className="tabular hidden text-right whitespace-nowrap sm:table-cell">
+                <td className={`tabular hidden text-right whitespace-nowrap sm:table-cell ${i.priceOverridden ? "text-warning" : ""}`}>
                   {i.unitPrice > 0 ? formatNumber(i.unitPrice) : <i className="text-muted-foreground">{t.calc.noPrice}</i>}
+                  {i.unitPriceUsd !== null && <span className="block text-[0.7rem] text-muted-foreground">{formatUsd(i.unitPriceUsd)}</span>}
                 </td>
                 <td className="tabular text-right font-semibold whitespace-nowrap">{i.unitPrice > 0 ? formatNumber(i.lineTotal) : "—"}</td>
+                <td className="tabular hidden text-right whitespace-nowrap text-muted-foreground md:table-cell">
+                  {i.lineTotalUsd !== null ? formatUsd(i.lineTotalUsd) : "—"}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -100,6 +124,7 @@ export default async function CalculationDetailPage({ params }: PageProps<"/cabi
       <p className="text-xs text-muted-foreground">
         {t.cabinet.snapshotHint}
         {zeroPrice > 0 && ` · ${zeroPrice} ${t.calc.zeroPriceWarning}`}
+        {anyOverridden && ` · ${t.calc.overriddenNote}`}
       </p>
 
       <section className="grid gap-3 rounded-xl border bg-card p-4 shadow-sm">

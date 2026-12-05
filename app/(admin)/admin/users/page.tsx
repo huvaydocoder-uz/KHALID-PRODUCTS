@@ -95,6 +95,11 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
                     <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", u.role === "ADMIN" ? "metal-button" : "bg-secondary")}>
                       {u.role === "ADMIN" ? t.admin.roleADMIN : t.admin.roleUSER}
                     </span>
+                    {(u.role === "ADMIN" || u.canEditPrices) && (
+                      <div className="mt-1 text-[0.7rem] font-semibold text-success" title={t.admin.pricePermissionHint}>
+                        $ {t.admin.canEditPricesBadge}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <span

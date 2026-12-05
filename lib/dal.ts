@@ -16,6 +16,8 @@ export type CurrentUser = {
   image: string | null;
   phone: string | null;
   role: "USER" | "ADMIN";
+  /** Kalkulyatorda narxni joyida o'zgartira oladimi (ADMIN — doim) */
+  canEditPrices: boolean;
 };
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -27,10 +29,18 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!id) return null;
   const user = await db.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, image: true, phone: true, role: true, isActive: true },
+    select: { id: true, name: true, email: true, image: true, phone: true, role: true, isActive: true, canEditPrices: true },
   });
   if (!user || !user.isActive) return null;
-  return { id: user.id, name: user.name, email: user.email, image: user.image, phone: user.phone, role: user.role };
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image,
+    phone: user.phone,
+    role: user.role,
+    canEditPrices: user.role === "ADMIN" || user.canEditPrices,
+  };
 });
 
 /** Kirmagan bo'lsa — /login ga yo'naltiradi. */

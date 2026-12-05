@@ -8,20 +8,34 @@ import { deleteProduct, quickUpdateProduct } from "@/actions/products";
 import type { AdminProduct } from "@/lib/data/admin";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { formatNumber } from "@/lib/calc";
+import { convert, formatIn } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 type T = Pick<Dictionary, "admin" | "units" | "errors">;
 
-export function ProductsTable({ rows, locale, t, highlightId }: { rows: AdminProduct[]; locale: "uz" | "ru"; t: T; highlightId?: string }) {
+export function ProductsTable({
+  rows,
+  locale,
+  t,
+  highlightId,
+  rate,
+}: {
+  rows: AdminProduct[];
+  locale: "uz" | "ru";
+  t: T;
+  highlightId?: string;
+  /** 1 USD = rate so'm (CBU) */
+  rate: number | null;
+}) {
   return (
     <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
       <table className="w-full min-w-[44rem] text-sm">
         <thead className="metal-surface text-xs text-muted-foreground uppercase">
           <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:text-left [&>th]:font-semibold">
             <th>{t.admin.products}</th>
-            <th className="w-40 text-right!">{t.admin.price}</th>
+            <th className="w-56 text-right!">{t.admin.price.replace(/\s*\(.*\)$/, "")}</th>
             <th className="w-36 text-right!">{t.admin.stock}</th>
             <th className="w-24 text-center!">{t.admin.available.replace(/\s*\(.*\)$/, "")}</th>
             <th className="w-24 text-right!">{t.admin.colActions}</th>
@@ -32,7 +46,7 @@ export function ProductsTable({ rows, locale, t, highlightId }: { rows: AdminPro
             const cat = locale === "ru" ? p.categoryRu : p.categoryUz;
             const prev = i > 0 ? (locale === "ru" ? rows[i - 1].categoryRu : rows[i - 1].categoryUz) : null;
             return (
-              <Row key={p.id} p={p} t={t} locale={locale} categoryHeader={cat !== prev ? cat : null} highlight={p.id === highlightId} />
+              <Row key={p.id} p={p} t={t} locale={locale} categoryHeader={cat !== prev ? cat : null} highlight={p.id === highlightId} rate={rate} />
             );
           })}
         </tbody>
@@ -41,9 +55,32 @@ export function ProductsTable({ rows, locale, t, highlightId }: { rows: AdminPro
   );
 }
 
-function Row({ p, t, locale, categoryHeader, highlight }: { p: AdminProduct; t: T; locale: "uz" | "ru"; categoryHeader: string | null; highlight: boolean }) {
+function Row({
+  p,
+  t,
+  locale,
+  categoryHeader,
+  highlight,
+  rate,
+}: {
+  p: AdminProduct;
+  t: T;
+  locale: "uz" | "ru";
+  categoryHeader: string | null;
+  highlight: boolean;
+  rate: number | null;
+}) {
   const [pending, start] = useTransition();
   const unit = t.units[p.unit];
+
+  function setCurrency(value: "UZS" | "USD") {
+    start(async () => {
+      const res = await quickUpdateProduct({ id: p.id, field: "priceCurrency", value });
+      if (!res.ok) toast.error(t.errors[res.error ?? "generic"]);
+    });
+  }
+  const other = p.priceCurrency === "USD" ? "UZS" : "USD";
+  const converted = p.price > 0 ? convert(p.price, p.priceCurrency, other, rate) : null;
 
   function toggleAvailable() {
     start(async () => {
@@ -78,7 +115,28 @@ function Row({ p, t, locale, categoryHeader, highlight }: { p: AdminProduct; t: 
           {p.note && <span className="rounded bg-secondary px-1.5 py-0.5 text-xs">{p.note}</span>}
         </td>
         <td className="px-2 py-1.5">
-          <QuickNumber id={p.id} field="price" value={p.price} suffix={`/${unit}`} t={t} emptyAsZero />
+          <div className="flex items-start gap-1">
+            <div className="min-w-0 flex-1">
+              <QuickNumber id={p.id} field="price" value={p.price} suffix={`/${unit}`} t={t} emptyAsZero />
+            </div>
+            <select
+              value={p.priceCurrency}
+              onChange={(e) => setCurrency(e.target.value as "UZS" | "USD")}
+              disabled={pending}
+              aria-label={t.admin.currency}
+              title={t.admin.currencyHint}
+              className={cn(
+                "h-9 shrink-0 rounded-lg border px-1.5 text-xs font-bold",
+                p.priceCurrency === "USD" ? "border-success/50 bg-success/10 text-success" : "bg-background"
+              )}
+            >
+              <option value="UZS">{"so'm"}</option>
+              <option value="USD">$</option>
+            </select>
+          </div>
+          {converted !== null && (
+            <div className="tabular mt-0.5 pr-12 text-right text-[0.7rem] text-muted-foreground">≈ {formatIn(converted, other, "so'm")}</div>
+          )}
         </td>
         <td className="px-2 py-1.5">
           <QuickNumber id={p.id} field="stock" value={p.stock} suffix={unit} t={t} />

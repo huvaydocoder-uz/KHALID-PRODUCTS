@@ -14,7 +14,10 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 type Props = {
-  calc: Pick<CalculationDetail, "id" | "number" | "status" | "total" | "customerName" | "customerPhone" | "items"> & {
+  calc: Pick<
+    CalculationDetail,
+    "id" | "number" | "status" | "total" | "totalUsd" | "usdRate" | "rateDate" | "customerName" | "customerPhone" | "items"
+  > & {
     createdAt: string;
   };
   locale: "uz" | "ru";
@@ -65,10 +68,18 @@ export function CalculationActions({ calc, locale, labels, t }: Props) {
           size: i.size ?? "",
           unit: L.units[i.unit],
           qty: i.quantity,
-          price: i.unitPrice,
-          sum: i.lineTotal,
+          priceUzs: i.unitPrice > 0 ? i.unitPrice : null,
+          priceUsd: i.unitPriceUsd,
+          sumUzs: i.unitPrice > 0 ? i.lineTotal : null,
+          sumUsd: i.lineTotalUsd,
+          noPrice: i.unitPrice <= 0 && !i.unitPriceUsd,
+          overridden: i.priceOverridden,
+          currency: i.priceCurrency,
         })),
-        total: calc.total,
+        totalUzs: calc.total,
+        totalUsd: calc.totalUsd ?? 0,
+        // Saqlangan paytdagi kurs — hisob keyin ham o'zgarmaydi
+        rate: calc.usdRate && calc.rateDate ? { rate: calc.usdRate, date: calc.rateDate } : null,
         customer: calc.customerName ?? undefined,
         customerPhone: calc.customerPhone ?? undefined,
         labels: { ...excelLabelsFrom(L), sheetTitle: `${L.calc.sheetTitle} ${calcNumber(calc.number)}` },

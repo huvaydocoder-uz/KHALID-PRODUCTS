@@ -17,7 +17,7 @@ import {
 import { refresh } from "next/cache";
 import type { ErrorKey } from "@/lib/i18n/dictionaries";
 import { getAdminOrNull } from "@/lib/action-utils";
-import { userActiveSchema, userIdSchema, userRoleSchema } from "@/lib/validations/admin";
+import { userActiveSchema, userIdSchema, userPricePermissionSchema, userRoleSchema } from "@/lib/validations/admin";
 
 export type AuthFormState = {
   ok?: boolean;
@@ -280,5 +280,30 @@ export async function changeOwnPassword(_prev: AuthFormState, formData: FormData
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   await db.user.update({ where: { id: user.id }, data: { passwordHash } });
   await logAudit({ userId: user.id, action: "UPDATE", entity: "User", entityId: user.id, meta: { field: "password", by: "self" } });
+  return { ok: true };
+}
+
+/** ADMIN: foydalanuvchiga kalkulyatorda narxni joyida o'zgartirish huquqini berish / olish. */
+export async function setUserPricePermission(input: { id: string; allow: boolean }): Promise<AuthFormState> {
+  // 1) Zod
+  const parsed = userPricePermissionSchema.safeParse(input);
+  if (!parsed.success) return { error: "validation" };
+  // 2) Huquq
+  const admin = await getAdminOrNull();
+  if (!admin) return { error: "forbidden" };
+  // 3) Baza
+  const target = await db.user.findUnique({ where: { id: parsed.data.id }, select: { id: true, email: true, role: true, canEditPrices: true } });
+  if (!target) return { error: "notFound" };
+  if (target.canEditPrices === parsed.data.allow) return { ok: true };
+
+  await db.user.update({ where: { id: target.id }, data: { canEditPrices: parsed.data.allow } });
+  await logAudit({
+    userId: admin.id,
+    action: "UPDATE",
+    entity: "User",
+    entityId: target.id,
+    meta: { email: target.email, canEditPrices: { from: target.canEditPrices, to: parsed.data.allow } },
+  });
+  refresh();
   return { ok: true };
 }

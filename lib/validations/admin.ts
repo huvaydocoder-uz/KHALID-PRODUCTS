@@ -52,6 +52,7 @@ export const productSchema = z.object({
   size: optionalText(60),
   unit: z.enum(UNITS),
   price: decimalOrNull(1_000_000_000_000).transform((v) => v ?? 0),
+  priceCurrency: z.enum(["UZS", "USD"]).catch("UZS"),
   stock: decimalOrNull(1_000_000_000),
   note: optionalText(200),
   sortOrder: z.coerce.number({ error: "numberInvalid" }).int("numberInvalid").min(0).max(1_000_000),
@@ -64,6 +65,7 @@ export const productQuickSchema = z.discriminatedUnion("field", [
   z.object({ id, field: z.literal("price"), value: decimalOrNull(1_000_000_000_000).transform((v) => v ?? 0) }),
   z.object({ id, field: z.literal("stock"), value: decimalOrNull(1_000_000_000) }),
   z.object({ id, field: z.literal("isAvailable"), value: z.boolean() }),
+  z.object({ id, field: z.literal("priceCurrency"), value: z.enum(["UZS", "USD"]) }),
 ]);
 
 export const idSchema = z.object({ id });
@@ -72,6 +74,7 @@ export const idSchema = z.object({ id });
 export const userRoleSchema = z.object({ id, role: z.enum(["USER", "ADMIN"]) });
 export const userActiveSchema = z.object({ id, isActive: z.boolean() });
 export const userIdSchema = z.object({ id });
+export const userPricePermissionSchema = z.object({ id, allow: z.boolean() });
 
 // ── Ro'yxat filtrlari (URL)
 export const adminListSchema = z.object({
